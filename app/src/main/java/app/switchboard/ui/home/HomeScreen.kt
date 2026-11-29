@@ -1,6 +1,6 @@
 package app.switchboard.ui.home
 
-import androidx.activity.compose.BackHandler
+import app.switchboard.platform.PlatformBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,8 +55,8 @@ fun HomeScreen() {
         val s = selected
         if (loaded && s != null && summaries[s]?.isSpace != true) selected = null
     }
-    BackHandler(enabled = ui.selecting) { ui.endSelection() }
-    BackHandler(enabled = !ui.selecting && selected != null) { selected = null }
+    PlatformBackHandler(enabled = ui.selecting) { ui.endSelection() }
+    PlatformBackHandler(enabled = !ui.selecting && selected != null) { selected = null }
 
     val base = currentColors()
     val spaceColor = selected?.let { plus.spaceColor(it) }

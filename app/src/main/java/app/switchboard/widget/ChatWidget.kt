@@ -239,7 +239,7 @@ class ChatWidgetService : RemoteViewsService() {
         override fun onCreate() {}
 
         override fun onDataSetChanged() {
-            Prefs.init(context)
+            Prefs.init(app.switchboard.platform.SharedPrefsStore(context))
             val roomId = Prefs.getString(ChatWidget.roomKey(widgetId))
             val lines = roomId?.let { Prefs.json(ChatWidget.dataKey(it)).optJSONArray("lines") } ?: JSONArray()
             messages = (0 until lines.length()).mapNotNull { i ->

@@ -25,7 +25,7 @@ sealed interface Screen {
     data class NewGroup(val space: Boolean, val parentSpaceId: String? = null) : Screen
     data object JoinRoom : Screen
     data class Invites(val spaceId: String?) : Screen
-    data class Share(val text: String?, val uris: List<android.net.Uri>) : Screen
+    data class Share(val text: String?, val uris: List<app.switchboard.core.FileSource>) : Screen
     data class EditRoom(val roomId: String) : Screen
     data class SpaceRooms(val spaceId: String) : Screen
     data class Search(val roomId: String) : Screen

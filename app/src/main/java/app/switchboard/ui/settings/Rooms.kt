@@ -1,9 +1,5 @@
 package app.switchboard.ui.settings
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -39,7 +35,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -308,10 +303,9 @@ fun SpaceRoomsScreen(spaceId: String) {
 
 /** Sending text or files shared from another app. */
 @Composable
-fun ShareScreen(text: String?, uris: List<Uri>) {
+fun ShareScreen(text: String?, uris: List<app.switchboard.core.FileSource>) {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val summaries by Sb.matrix.summaries.collectAsState()
     val order by Sb.matrix.order.collectAsState()
@@ -331,7 +325,7 @@ fun ShareScreen(text: String?, uris: List<Uri>) {
                         try {
                             val t = Sb.matrix.room(s.id)!!.timeline()
                             if (!text.isNullOrBlank() && uris.isEmpty()) t.send(Sending.content(text, emptyList()))
-                            for (u in uris) Sending.sendFile(context, t, Sending.copyToCache(context, u), null, if (uris.size == 1) text else null)
+                            for (u in uris) Sending.sendFile(t, u.toLocal(), null, if (uris.size == 1) text else null)
                         } catch (e: Exception) { nav.toast("Couldn't share: ${e.message}") }
                     }
                 }.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -348,16 +342,15 @@ fun ShareScreen(text: String?, uris: List<Uri>) {
 fun EditRoomScreen(roomId: String) {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = Sb.matrix.summary(roomId)
     var name by remember { mutableStateOf(s?.realName ?: "") }
     var topic by remember { mutableStateOf(s?.topic ?: "") }
     var busy by remember { mutableStateOf(false) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
+    val pick = app.switchboard.platform.rememberImagePicker { src ->
+        scope.launch {
             try {
-                val lf = Sending.copyToCache(context, uri)
+                val lf = src.toLocal()
                 Sb.matrix.room(roomId)?.uploadAvatar(lf.mime, lf.file.readBytes(), ImageInfo(null, null, lf.mime, lf.size.toULong(), null, null, null, null))
                 nav.toast("Picture updated")
             } catch (e: Exception) { nav.toast("Couldn't update the picture: ${e.message}") }
@@ -366,7 +359,7 @@ fun EditRoomScreen(roomId: String) {
     Column(Modifier.fillMaxSize().background(c.background)) {
         ScreenHeader("Edit", kicker = s?.realName, onBack = { nav.pop() })
         Column(Modifier.padding(16.dp)) {
-            Row(Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clickable { pick() }, verticalAlignment = Alignment.CenterVertically) {
                 Avatar(s?.avatarUrl, name, size = 64.dp, key = roomId)
                 Spacer(Modifier.width(14.dp))
                 Text("Change picture", color = c.accent, fontFamily = Inter, fontWeight = FontWeight.Bold)

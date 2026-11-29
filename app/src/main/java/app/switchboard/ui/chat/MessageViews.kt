@@ -1,8 +1,5 @@
 package app.switchboard.ui.chat
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,7 +74,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -195,7 +191,6 @@ fun MessageItem(
     val hit = remember(ev.key) { TextHit() }
     val currentEv by rememberUpdatedState(ev)
     val currentCb by rememberUpdatedState(cb)
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
     Column(
@@ -234,7 +229,7 @@ fun MessageItem(
                         lastTapUp = 0L
                         if (target == TextHit.Word) return@awaitEachGesture
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (link != null) shareText(context, link) else currentCb.onLongPress(currentEv)
+                        if (link != null) shareText(link) else currentCb.onLongPress(currentEv)
                         do {
                             val e = awaitPointerEvent(PointerEventPass.Initial)
                             e.changes.forEach { it.consume() }
@@ -405,8 +400,7 @@ private fun BubbleContent(ev: TEvent, own: Boolean, sameAsPrev: Boolean, sameAsN
         is Body.Audio -> Box(bubbleMod.background(bg).combinedClickable(onClick = tap, onLongClick = long).padding(10.dp)) { AudioRow(ev.key, b, fg) }
         is Body.File -> FileRow(b, fg, bubbleMod.background(bg), long)
         is Body.Location -> {
-            val context = LocalContext.current
-            Row(bubbleMod.background(bg).combinedClickable(onClick = { openUri(context, b.geoUri) }, onLongClick = long).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(bubbleMod.background(bg).combinedClickable(onClick = { openUri(b.geoUri) }, onLongClick = long).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.LocationOn, null, tint = fg); Spacer(Modifier.width(8.dp))
                 Text(b.body.ifBlank { "Location" }, style = Sbt.body, color = fg)
             }
@@ -515,7 +509,7 @@ fun MediaThumb(
     onLong: (() -> Unit)?,
     bubble: Boolean = true,
 ) {
-    val context = LocalContext.current
+    val context = coil3.compose.LocalPlatformContext.current
     val autoplay by Prefs.autoplayGifs.collectAsState()
     val ratio = if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.45f, 2.2f) else 4f / 3f
     val useFull = animated && autoplay && full != null
@@ -543,7 +537,7 @@ private fun PlayBadge() {
 @Composable
 fun ReelCard(b: Body.Reel, onClick: () -> Unit, onLong: (() -> Unit)?, onDoubleClick: (() -> Unit)? = null) {
     val c = Sbt.c
-    val context = LocalContext.current
+    val context = coil3.compose.LocalPlatformContext.current
     Box(
         Modifier.width(220.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1A1A1E))
             .border(1.dp, c.line, RoundedCornerShape(16.dp))
@@ -576,7 +570,6 @@ fun ReelCard(b: Body.Reel, onClick: () -> Unit, onLong: (() -> Unit)?, onDoubleC
 
 @Composable
 private fun AudioRow(key: String, b: Body.Audio, fg: Color) {
-    val context = LocalContext.current
     val st by AudioPlayer.state.collectAsState()
     val mine = st.key == key
     val total = if (mine && st.durationMs > 0) st.durationMs else b.durationMs
@@ -584,7 +577,7 @@ private fun AudioRow(key: String, b: Body.Audio, fg: Color) {
     Row(Modifier.width(240.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(fg.copy(alpha = 0.15f))
-                .clickable { AudioPlayer.toggle(context, key, b.source, b.mime, b.filename) },
+                .clickable { AudioPlayer.toggle(key, b.source, b.mime, b.filename) },
             contentAlignment = Alignment.Center,
         ) {
             if (mine && st.loading) CircularProgressIndicator(Modifier.size(20.dp), color = fg, strokeWidth = 2.dp)
@@ -626,11 +619,10 @@ private fun Waveform(samples: List<Float>, progress: Float, color: Color, onSeek
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileRow(b: Body.File, fg: Color, mod: Modifier, onLong: (() -> Unit)?) {
-    val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Row(
         mod.combinedClickable(onClick = {
-            scope.launch { openAttachment(context, b.source, b.filename, b.mime ?: "application/octet-stream") }
+            scope.launch { openAttachment(b.source, b.filename, b.mime ?: "application/octet-stream") }
         }, onLongClick = onLong).padding(12.dp).widthIn(min = 200.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -682,21 +674,8 @@ fun sizeText(bytes: Long): String = when {
     else -> "%.1f GB".format(bytes / 1073741824.0)
 }
 
-fun openUri(context: Context, uri: String) {
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}
+fun openUri(uri: String) = app.switchboard.platform.Platform.openUrl(uri)
 
 /** Downloads an attachment and opens it in another app. */
-suspend fun openAttachment(context: Context, source: org.matrix.rustcomponents.sdk.MediaSource, name: String, mime: String) {
-    try {
-        val f = app.switchboard.core.MediaFiles.file(source, name, mime, context)
-        val shared = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
-        val out = java.io.File(shared, name.replace('/', '_'))
-        f.copyTo(out, overwrite = true)
-        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", out)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(Intent.createChooser(i, name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: Exception) {
-        app.switchboard.ui.AppState.nav.toast("Couldn't open the file: ${e.message}")
-    }
-}
+suspend fun openAttachment(source: org.matrix.rustcomponents.sdk.MediaSource, name: String, mime: String) =
+    app.switchboard.platform.Platform.openAttachment(source, name, mime)

@@ -1,19 +1,13 @@
 package app.switchboard.core
 
-import android.content.Context
 import coil3.ImageLoader
-import coil3.PlatformContext
-import coil3.SingletonImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
 import coil3.fetch.FetchResult
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
-import coil3.gif.AnimatedImageDecoder
 import coil3.key.Keyer
-import coil3.memory.MemoryCache
 import coil3.request.Options
-import coil3.video.VideoFrameDecoder
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okio.Buffer
@@ -72,29 +66,16 @@ class MxcKeyer : Keyer<Mxc> {
     override fun key(data: Mxc, options: Options): String = data.key
 }
 
-object MediaLoader : SingletonImageLoader.Factory {
-    override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context)
-            .components {
-                add(MxcKeyer())
-                add(MxcFetcher.Factory())
-                add(AnimatedImageDecoder.Factory())
-                add(VideoFrameDecoder.Factory())
-            }
-            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
-            .build()
-}
-
 /** Downloads attachments to files (for video, audio and saving). */
 object MediaFiles {
     private val handles = LinkedHashMap<String, MediaFileHandle>()
     private val lock = Mutex()
 
-    suspend fun file(source: MediaSource, filename: String?, mime: String, context: Context): File = lock.withLock {
+    suspend fun file(source: MediaSource, filename: String?, mime: String): File = lock.withLock {
         val key = source.toJson()
         handles[key]?.let { h -> File(h.path()).takeIf { it.exists() }?.let { return it } }
         val client = Sb.matrix.client ?: throw IllegalStateException("No client")
-        val dir = File(context.cacheDir, "media").apply { mkdirs() }
+        val dir = File(app.switchboard.platform.Platform.cacheDir, "media").apply { mkdirs() }
         val h = client.getMediaFile(source, filename, mime, true, dir.absolutePath)
         handles[key] = h
         while (handles.size > 30) handles.remove(handles.keys.first())

@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.em
 import androidx.core.text.HtmlCompat
 
 /** Colors for rendering a message's text. */
-data class TextColors(val text: Color, val link: Color, val mention: Color, val mentionMe: Color, val codeBg: Color, val quote: Color)
 
 /** Turns a message (HTML or plain text) into styled, clickable text. */
 object RichText {

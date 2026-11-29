@@ -1,6 +1,7 @@
 package app.switchboard.ui.chat
 
-import androidx.activity.compose.BackHandler
+import app.switchboard.platform.PlatformBackHandler
+import app.switchboard.platform.EmojiPickerSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -183,7 +183,6 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
     val c = Sbt.c
     val nav = LocalNav.current
     val ui = LocalRoomUi.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val summary = Sb.matrix.summaries.collectAsState().value[roomId] ?: return
@@ -206,8 +205,8 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
     }
     DisposableEffect(roomId) {
         Sb.matrix.subscribeToRoom(roomId)
-        app.switchboard.push.Notifier.activeRoom = roomId
-        app.switchboard.push.Notifier.cancel(context, roomId)
+        app.switchboard.platform.Platform.activeRoom = roomId
+        app.switchboard.platform.Platform.clearNotifications(roomId)
         var h: TaskHandle? = null
         try {
             h = room.subscribeToTypingNotifications(object : TypingNotificationsListener {
@@ -215,7 +214,7 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             })
         } catch (_: Exception) {}
         onDispose {
-            if (app.switchboard.push.Notifier.activeRoom == roomId) app.switchboard.push.Notifier.activeRoom = null
+            if (app.switchboard.platform.Platform.activeRoom == roomId) app.switchboard.platform.Platform.activeRoom = null
             h?.cancel()
             scope.launch { runCatching { room.typingNotice(false) } }
         }
@@ -421,7 +420,7 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
                         onOpenMedia = { viewerKey = it.key },
                         onReact = { ev, key -> scope.launch { runCatching { tl.timeline?.toggleReaction(ev.id, key) } } },
                         onJumpTo = { jumpTo(it) },
-                        onLink = { url -> handleLink(context, url, nav) },
+                        onLink = { url -> handleLink(url, nav) },
                         onSender = { nav.push(Screen.UserProfile(it, roomId)) },
                         onRetry = { ev -> scope.launch { runCatching { ev.item.lazyProvider.getSendHandle()?.tryResend() } } },
                         onVote = { ev, answer -> ev.eventId?.let { id -> scope.launch { runCatching { tl.timeline?.sendPollResponse(id, listOf(answer)) } } } },
@@ -480,8 +479,8 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
                             Receipts.beforeSending(t)
                             for (u in uris) {
                                 try {
-                                    val lf = Sending.copyToCache(context, u)
-                                    Sending.sendFile(context, t, lf, reply)
+                                    val lf = u.toLocal()
+                                    Sending.sendFile(t, lf, reply)
                                 } catch (e: Exception) { nav.toast("Couldn't send the file: ${e.message}") }
                             }
                         }
@@ -511,7 +510,7 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
                 onClose = { panel = false },
             )
         }
-        BackHandler(enabled = panel) { panel = false }
+        PlatformBackHandler(enabled = panel) { panel = false }
 
         viewerKey?.let { key ->
             if (viewerItems.isNotEmpty()) MediaViewer(
@@ -532,7 +531,7 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
         val actions = mutableListOf<MsgAction>()
         if (ev.canReply && !readOnly) actions += MsgAction("Reply", ActionIcons.reply) { composer.replyTo = ev; composer.editing = null }
         if (ev.isOwn && ev.canEdit && ev.body is Body.Text) actions += MsgAction("Edit", ActionIcons.edit) { composer.startEdit(ev) }
-        if (ev.body is Body.Text) actions += MsgAction("Copy", ActionIcons.copy) { copyText(context, ev.plainText); nav.toast("Copied") }
+        if (ev.body is Body.Text) actions += MsgAction("Copy", ActionIcons.copy) { copyText(ev.plainText); nav.toast("Copied") }
         if (ev.eventId != null && ev.body !is Body.Redacted && ev.body !is Body.Encrypted) actions += MsgAction("Forward", ActionIcons.forward) { forwardFor = ev }
         ev.eventId?.let { id ->
             val personal = id in plus.personalPins(roomId)
@@ -547,14 +546,14 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             }
         }
         ev.toViewerItem(roomId)?.let { vi ->
-            actions += MsgAction("Save to phone", ActionIcons.save) { scope.launch { saveMedia(context, vi) } }
+            actions += MsgAction("Save to phone", ActionIcons.save) { scope.launch { saveMedia(vi) } }
         }
         if (ev.body is Body.File) {
             val b = ev.body as Body.File
-            actions += MsgAction("Open", ActionIcons.share) { scope.launch { openAttachment(context, b.source, b.filename, b.mime ?: "application/octet-stream") } }
+            actions += MsgAction("Open", ActionIcons.share) { scope.launch { openAttachment(b.source, b.filename, b.mime ?: "application/octet-stream") } }
         }
         if (ev.eventId != null) actions += MsgAction("Copy link", ActionIcons.link) {
-            scope.launch { runCatching { copyText(context, room.matrixToEventPermalink(ev.eventId)); nav.toast("Link copied") } }
+            scope.launch { runCatching { copyText(room.matrixToEventPermalink(ev.eventId)); nav.toast("Link copied") } }
         }
         if (ev.body !is Body.Redacted && (ev.isOwn || runCatching { info?.powerLevels?.canOwnUserRedactOther() }.getOrNull() == true)) {
             actions += MsgAction("Delete", ActionIcons.delete, danger = true) { deleteFor = ev }
@@ -772,7 +771,7 @@ private fun PinsSheet(roomId: String, room: org.matrix.rustcomponents.sdk.Room, 
     ActionSheet(title = "Pinned messages", actions = actions, onDismiss = onDismiss)
 }
 
-fun handleLink(context: android.content.Context, url: String, nav: app.switchboard.ui.Nav) {
+fun handleLink(url: String, nav: app.switchboard.ui.Nav) {
     val m = Regex("https://matrix\\.to/#/([@!#][^?]+)").find(url)
     if (m != null) {
         val target = java.net.URLDecoder.decode(m.groupValues[1], "UTF-8")
@@ -788,5 +787,5 @@ fun handleLink(context: android.content.Context, url: String, nav: app.switchboa
             }
         }
     }
-    openUri(context, url)
+    openUri(url)
 }

@@ -1,7 +1,5 @@
 package app.switchboard.core
 
-import android.net.Uri
-import android.util.LruCache
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 
@@ -25,7 +23,9 @@ object LinkPreviews {
 
     private class Entry(val preview: Preview?)
 
-    private val cache = LruCache<String, Entry>(300)
+    private val cache = object : LinkedHashMap<String, Entry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?) = size > 300
+    }
     private val none = Preview("", "", null, null, null, 0, 0)
 
     /** The first web link in a message, skipping Matrix links such as mentions. */
@@ -41,19 +41,19 @@ object LinkPreviews {
             .firstOrNull { isPreviewable(it) }
 
     private fun isPreviewable(url: String): Boolean {
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase()
         val host = uri.host?.lowercase() ?: return false
         return (scheme == "https" || scheme == "http") && host != "matrix.to" && uri.userInfo.isNullOrEmpty()
     }
 
     /** A preview already fetched this session, if any (an empty one means "nothing to show"). */
-    fun cached(url: String): Preview? = cache.get(url)?.let { it.preview ?: none }
+    fun cached(url: String): Preview? = synchronized(cache) { cache[url] }?.let { it.preview ?: none }
 
     suspend fun get(url: String): Preview {
-        cache.get(url)?.let { return it.preview ?: none }
+        synchronized(cache) { cache[url] }?.let { return it.preview ?: none }
         val p = runCatching { fetch(url) }.getOrNull()
-        cache.put(url, Entry(p))
+        synchronized(cache) { cache[url] = Entry(p) }
         return p ?: none
     }
 
@@ -65,7 +65,7 @@ object LinkPreviews {
             // Servers without authenticated media only have the older endpoint.
             if (e.status == 404 || e.status == 400) Api.get("/_matrix/media/v3/preview_url$q") else throw e
         }
-        val host = Uri.parse(url).host?.removePrefix("www.") ?: return null
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.removePrefix("www.") ?: return null
         val image = j.optString("og:image").takeIf { it.startsWith("mxc://") }
         return Preview(
             url = url,

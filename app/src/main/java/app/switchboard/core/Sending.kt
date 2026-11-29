@@ -1,12 +1,6 @@
 package app.switchboard.core
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.net.Uri
-import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
+import app.switchboard.platform.MediaProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,82 +20,49 @@ import org.matrix.rustcomponents.sdk.VideoInfo
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdown
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdownAsEmote
 import java.io.File
-import java.io.FileOutputStream
 import java.time.Duration
-import java.util.UUID
 
-/** A file picked from another app, copied into the cache so it can be uploaded. */
+/** A file copied into the cache, ready to upload. */
 data class LocalFile(val file: File, val name: String, val mime: String, val size: Long)
 
-object Sending {
-    suspend fun copyToCache(context: Context, uri: Uri): LocalFile = withContext(Dispatchers.IO) {
-        val cr = context.contentResolver
-        var name = "file"
-        var size = -1L
-        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                c.getString(0)?.let { name = it }
-                if (!c.isNull(1)) size = c.getLong(1)
-            }
-        }
-        val mime = cr.getType(uri)
-            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-            ?: "application/octet-stream"
-        val dir = File(context.cacheDir, "upload").apply { mkdirs() }
-        val out = File(dir, UUID.randomUUID().toString().take(8) + "_" + name.replace('/', '_'))
-        cr.openInputStream(uri)?.use { input -> FileOutputStream(out).use { input.copyTo(it) } }
-            ?: throw IllegalStateException("Couldn't read the file")
-        LocalFile(out, name, mime, if (size > 0) size else out.length())
-    }
+/** A file to send that may still need copying in (picked, shared or dropped). */
+interface FileSource {
+    val name: String
+    suspend fun toLocal(): LocalFile
+}
 
+/** A file already on this device. */
+class PathSource(private val file: File, private val mime: String) : FileSource {
+    override val name: String get() = file.name
+    override suspend fun toLocal() = LocalFile(file, file.name, mime, file.length())
+}
+
+object Sending {
     private fun params(f: File, replyTo: String?, caption: String? = null) =
         UploadParameters(UploadSource.File(f.absolutePath), caption, null, null, replyTo)
 
     /** Sends a picked file as the right kind of message. */
-    suspend fun sendFile(context: Context, timeline: Timeline, lf: LocalFile, replyTo: String?, caption: String? = null) = withContext(Dispatchers.IO) {
+    suspend fun sendFile(timeline: Timeline, lf: LocalFile, replyTo: String?, caption: String? = null) = withContext(Dispatchers.IO) {
         when {
             lf.mime.startsWith("image/") && lf.mime != "image/svg+xml" -> {
-                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(lf.file.absolutePath, o)
+                val size = MediaProbe.imageSize(lf.file)
                 val info = ImageInfo(
-                    height = o.outHeight.takeIf { it > 0 }?.toULong(), width = o.outWidth.takeIf { it > 0 }?.toULong(),
+                    height = size?.second?.toULong(), width = size?.first?.toULong(),
                     mimetype = lf.mime, size = lf.size.toULong(), thumbnailInfo = null, thumbnailSource = null,
                     blurhash = null, isAnimated = lf.mime == "image/gif",
                 )
                 timeline.sendImage(params(lf.file, replyTo, caption), null, info).join()
             }
             lf.mime.startsWith("video/") -> {
-                val r = MediaMetadataRetriever()
-                var w = 0; var h = 0; var dur = 0L
-                var thumb: File? = null
-                try {
-                    r.setDataSource(lf.file.absolutePath)
-                    w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                    h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                    val rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                    if (rot == 90 || rot == 270) { val t = w; w = h; h = t }
-                    dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-                    r.getFrameAtTime(0)?.let { bmp ->
-                        val tf = File(lf.file.parentFile, lf.file.name + ".thumb.jpg")
-                        FileOutputStream(tf).use { bmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-                        thumb = tf
-                    }
-                } catch (_: Exception) {
-                } finally { runCatching { r.release() } }
+                val v = MediaProbe.video(lf.file)
                 val info = VideoInfo(
-                    duration = Duration.ofMillis(dur), height = h.toULong(), width = w.toULong(), mimetype = lf.mime,
+                    duration = Duration.ofMillis(v.durationMs), height = v.height.toULong(), width = v.width.toULong(), mimetype = lf.mime,
                     size = lf.size.toULong(), thumbnailInfo = null, thumbnailSource = null, blurhash = null,
                 )
-                timeline.sendVideo(params(lf.file, replyTo, caption), thumb?.let { UploadSource.File(it.absolutePath) }, info).join()
+                timeline.sendVideo(params(lf.file, replyTo, caption), v.thumbnail?.let { UploadSource.File(it.absolutePath) }, info).join()
             }
             lf.mime.startsWith("audio/") -> {
-                val dur = runCatching {
-                    MediaMetadataRetriever().run {
-                        setDataSource(lf.file.absolutePath)
-                        val d = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-                        release(); d
-                    }
-                }.getOrDefault(0L)
+                val dur = MediaProbe.audioDurationMs(lf.file)
                 timeline.sendAudio(params(lf.file, replyTo, caption), AudioInfo(Duration.ofMillis(dur), lf.size.toULong(), lf.mime)).join()
             }
             else -> timeline.sendFile(params(lf.file, replyTo, caption), FileInfo(lf.mime, lf.size.toULong(), null, null)).join()

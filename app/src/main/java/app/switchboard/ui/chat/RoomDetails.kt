@@ -48,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +86,6 @@ fun RoomDetailsScreen(roomId: String) {
     val c = Sbt.c
     val nav = LocalNav.current
     val ui = LocalRoomUi.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val summaries by Sb.matrix.summaries.collectAsState()
     val plus by Sb.matrix.accountData.state.collectAsState()
@@ -145,7 +143,7 @@ fun RoomDetailsScreen(roomId: String) {
             ListRow("Members", "${s.joinedCount}", Icons.Outlined.Group) { nav.push(Screen.Members(roomId)) }
             ListRow("Media", null, Icons.Outlined.PhotoLibrary) { nav.push(Screen.SpaceMedia(roomId)) }
             ListRow("Copy link", s.alias ?: roomId, Icons.Outlined.ContentCopy) {
-                scope.launch { runCatching { copyText(context, Sb.matrix.room(roomId)!!.matrixToPermalink()); nav.toast("Link copied") } }
+                scope.launch { runCatching { copyText(Sb.matrix.room(roomId)!!.matrixToPermalink()); nav.toast("Link copied") } }
             }
             ListRow("Encryption", if (s.isEncrypted) "Messages are end-to-end encrypted" else "Not encrypted", Icons.Outlined.Shield)
             ListRow("Leave", null, Icons.AutoMirrored.Outlined.ExitToApp, danger = true) { ui.leaveFor = listOf(roomId) }
@@ -258,7 +256,6 @@ private fun roleLabel(m: RoomMember): String? {
 fun UserProfileScreen(userId: String, roomId: String?) {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf<String?>(null) }
     var avatar by remember { mutableStateOf<String?>(null) }
@@ -299,7 +296,7 @@ fun UserProfileScreen(userId: String, roomId: String?) {
                     }
                 }
             }
-            ListRow("Copy user ID", null, Icons.Outlined.ContentCopy) { copyText(context, userId); nav.toast("Copied") }
+            ListRow("Copy user ID", null, Icons.Outlined.ContentCopy) { copyText(userId); nav.toast("Copied") }
             if (!own && roomId != null && member != null) {
                 if (canKick) ListRow("Remove from chat", null, Icons.Outlined.PersonRemove, danger = true) { confirm = "kick" }
                 if (canBan) ListRow("Ban from chat", null, Icons.Outlined.Block, danger = true) { confirm = "ban" }

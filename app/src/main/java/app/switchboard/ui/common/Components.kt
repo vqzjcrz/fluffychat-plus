@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -63,7 +62,7 @@ private fun String.codePointAtOrNull(i: Int) = if (length > i) codePointAt(i) el
 /** Round picture for a person, chat or space, with initials while loading or when there's none. */
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 48.dp, key: String = name, shape: androidx.compose.ui.graphics.Shape = CircleShape, modifier: Modifier = Modifier, grayscale: Boolean = false) {
-    val context = LocalContext.current
+    val context = coil3.compose.LocalPlatformContext.current
     val px = (size.value * 2).toInt().coerceIn(48, 512)
     val mxc = remember(url, px) { Mxc.avatar(url, px) }
     val fallback: @Composable () -> Unit = {

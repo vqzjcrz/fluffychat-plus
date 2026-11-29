@@ -1,18 +1,32 @@
 package app.switchboard.core
 
-import android.content.Context
-import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Settings kept on this phone only. */
-object Prefs {
-    private lateinit var sp: SharedPreferences
+/** Where [Prefs] keeps its values: SharedPreferences on Android, a file on Linux. */
+interface KeyValueStore {
+    fun getString(key: String, def: String?): String?
+    fun getBoolean(key: String, def: Boolean): Boolean
+    fun getInt(key: String, def: Int): Int
+    fun getFloat(key: String, def: Float): Float
+    fun getLong(key: String, def: Long): Long
+    fun putString(key: String, value: String?)
+    fun putBoolean(key: String, value: Boolean)
+    fun putInt(key: String, value: Int)
+    fun putFloat(key: String, value: Float)
+    fun putLong(key: String, value: Long)
+    fun clear()
+}
 
-    fun init(context: Context) {
-        sp = context.getSharedPreferences("switchboard", Context.MODE_PRIVATE)
+/** Settings kept on this device only. */
+object Prefs {
+    private lateinit var sp: KeyValueStore
+    val ready: Boolean get() = ::sp.isInitialized
+
+    fun init(store: KeyValueStore) {
+        sp = store
         _theme.value = sp.getString(KEY_THEME, "mono") ?: "mono"
         _seedColor.value = sp.getInt(KEY_SEED, 0xFF6750A4.toInt())
         _fontScale.value = sp.getFloat(KEY_FONT_SCALE, 1f)
@@ -44,55 +58,55 @@ object Prefs {
 
     private val _theme = MutableStateFlow("mono")
     val theme: StateFlow<String> = _theme
-    fun setTheme(id: String) { _theme.value = id; sp.edit().putString(KEY_THEME, id).apply() }
+    fun setTheme(id: String) { _theme.value = id; sp.putString(KEY_THEME, id) }
 
     private val _seedColor = MutableStateFlow(0xFF6750A4.toInt())
     val seedColor: StateFlow<Int> = _seedColor
-    fun setSeedColor(c: Int) { _seedColor.value = c; sp.edit().putInt(KEY_SEED, c).apply() }
+    fun setSeedColor(c: Int) { _seedColor.value = c; sp.putInt(KEY_SEED, c) }
 
     private val _fontScale = MutableStateFlow(1f)
     val fontScale: StateFlow<Float> = _fontScale
-    fun setFontScale(v: Float) { _fontScale.value = v; sp.edit().putFloat(KEY_FONT_SCALE, v).apply() }
+    fun setFontScale(v: Float) { _fontScale.value = v; sp.putFloat(KEY_FONT_SCALE, v) }
 
     private val _swipeToReplyLeft = MutableStateFlow(false)
     /** True when swiping a message left-to-right replies (then the spaces panel swipe is off). */
     val swipeToReplyLeftToRight: StateFlow<Boolean> = _swipeToReplyLeft
-    fun setSwipeToReplyLeftToRight(v: Boolean) { _swipeToReplyLeft.value = v; sp.edit().putBoolean(KEY_SWIPE_LEFT, v).apply() }
+    fun setSwipeToReplyLeftToRight(v: Boolean) { _swipeToReplyLeft.value = v; sp.putBoolean(KEY_SWIPE_LEFT, v) }
 
     private val _showReadReceipts = MutableStateFlow(true)
     val showReadReceipts: StateFlow<Boolean> = _showReadReceipts
-    fun setShowReadReceipts(v: Boolean) { _showReadReceipts.value = v; sp.edit().putBoolean(KEY_RECEIPTS, v).apply() }
+    fun setShowReadReceipts(v: Boolean) { _showReadReceipts.value = v; sp.putBoolean(KEY_RECEIPTS, v) }
 
     private val _sendOnEnter = MutableStateFlow(false)
     val sendOnEnter: StateFlow<Boolean> = _sendOnEnter
-    fun setSendOnEnter(v: Boolean) { _sendOnEnter.value = v; sp.edit().putBoolean(KEY_ENTER, v).apply() }
+    fun setSendOnEnter(v: Boolean) { _sendOnEnter.value = v; sp.putBoolean(KEY_ENTER, v) }
 
     private val _hideStateEvents = MutableStateFlow(true)
     val hideStateEvents: StateFlow<Boolean> = _hideStateEvents
-    fun setHideStateEvents(v: Boolean) { _hideStateEvents.value = v; sp.edit().putBoolean(KEY_HIDE_STATE, v).apply() }
+    fun setHideStateEvents(v: Boolean) { _hideStateEvents.value = v; sp.putBoolean(KEY_HIDE_STATE, v) }
 
     private val _autoplayGifs = MutableStateFlow(true)
     val autoplayGifs: StateFlow<Boolean> = _autoplayGifs
-    fun setAutoplayGifs(v: Boolean) { _autoplayGifs.value = v; sp.edit().putBoolean(KEY_GIFS, v).apply() }
+    fun setAutoplayGifs(v: Boolean) { _autoplayGifs.value = v; sp.putBoolean(KEY_GIFS, v) }
 
     private val _linkPreviews = MutableStateFlow(true)
     val linkPreviews: StateFlow<Boolean> = _linkPreviews
-    fun setLinkPreviews(v: Boolean) { _linkPreviews.value = v; sp.edit().putBoolean(KEY_PREVIEWS, v).apply() }
+    fun setLinkPreviews(v: Boolean) { _linkPreviews.value = v; sp.putBoolean(KEY_PREVIEWS, v) }
 
     /** Whether others (and bridged services) see when you're typing. Off by default. */
     private val _sendTyping = MutableStateFlow(false)
     val sendTyping: StateFlow<Boolean> = _sendTyping
-    fun setSendTyping(v: Boolean) { _sendTyping.value = v; sp.edit().putBoolean(KEY_TYPING, v).apply() }
+    fun setSendTyping(v: Boolean) { _sendTyping.value = v; sp.putBoolean(KEY_TYPING, v) }
 
     /** Off: reading a chat sends a private receipt; others only see "read" once you send something. */
     private val _publicReceipts = MutableStateFlow(false)
     val publicReceipts: StateFlow<Boolean> = _publicReceipts
-    fun setPublicReceipts(v: Boolean) { _publicReceipts.value = v; sp.edit().putBoolean(KEY_RECEIPTS_OUT, v).apply() }
+    fun setPublicReceipts(v: Boolean) { _publicReceipts.value = v; sp.putBoolean(KEY_RECEIPTS_OUT, v) }
 
     /** Emoji to react with when double-tapping a message; empty turns it off. */
     private val _doubleTapReaction = MutableStateFlow("\u2764\uFE0F")
     val doubleTapReaction: StateFlow<String> = _doubleTapReaction
-    fun setDoubleTapReaction(v: String) { _doubleTapReaction.value = v; sp.edit().putString(KEY_DOUBLE_TAP, v).apply() }
+    fun setDoubleTapReaction(v: String) { _doubleTapReaction.value = v; sp.putString(KEY_DOUBLE_TAP, v) }
 
     private val _railLabels = MutableStateFlow(false)
     val railLabels: StateFlow<Boolean> = _railLabels
@@ -100,12 +114,12 @@ object Prefs {
     // --- simple values ---
     fun getString(key: String): String? = sp.getString(key, null)
     fun putString(key: String, value: String?) {
-        sp.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+        sp.putString(key, value)
     }
     fun getBool(key: String, def: Boolean = false) = sp.getBoolean(key, def)
-    fun putBool(key: String, v: Boolean) = sp.edit().putBoolean(key, v).apply()
+    fun putBool(key: String, v: Boolean) = sp.putBoolean(key, v)
     fun getLong(key: String, def: Long = 0) = sp.getLong(key, def)
-    fun putLong(key: String, v: Long) = sp.edit().putLong(key, v).apply()
+    fun putLong(key: String, v: Long) = sp.putLong(key, v)
 
     /** The space that was open last (null = all chats). */
     var lastSpace: String?
@@ -131,7 +145,7 @@ object Prefs {
 
     fun clearAll() {
         val theme = _theme.value
-        sp.edit().clear().apply()
+        sp.clear()
         setTheme(theme)
     }
 }

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,7 +139,7 @@ object MediaGallery {
 fun SpaceMediaGrid(spaceId: String) {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
+    val context = coil3.compose.LocalPlatformContext.current
     var items by remember(spaceId) { mutableStateOf(MediaGallery.cached(spaceId)) }
     var progress by remember(spaceId) { mutableStateOf(0 to 0) }
     var viewer by remember { mutableStateOf<String?>(null) }

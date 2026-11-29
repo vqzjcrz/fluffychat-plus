@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -144,7 +143,6 @@ fun SettingsSecurityScreen() {
         }
     }
     newKey?.let { key ->
-        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = {},
             title = { Text("Your recovery key") },
@@ -155,7 +153,7 @@ fun SettingsSecurityScreen() {
                     Text(key, fontFamily = FontFamily.Monospace, fontSize = 16.sp, color = c.text)
                 }
             },
-            confirmButton = { TextButton(onClick = { copyText(context, key); nav.toast("Copied") }) { Text("Copy") } },
+            confirmButton = { TextButton(onClick = { copyText(key); nav.toast("Copied") }) { Text("Copy") } },
             dismissButton = { TextButton(onClick = { newKey = null }) { Text("I saved it") } },
         )
     }

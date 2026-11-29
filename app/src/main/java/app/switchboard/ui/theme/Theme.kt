@@ -1,12 +1,10 @@
 package app.switchboard.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,14 +16,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import app.switchboard.R
 import app.switchboard.core.Prefs
 
 /** The colors every screen draws with. */
@@ -152,22 +146,6 @@ fun SbColors.withAccent(color: Color?): SbColors {
     )
 }
 
-val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_italic, FontWeight.Normal, FontStyle.Italic),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
-    Font(R.font.inter_black, FontWeight.Black),
-)
-
-val InterDisplay = FontFamily(
-    Font(R.font.inter_display_bold, FontWeight.Bold),
-    Font(R.font.inter_display_extrabold, FontWeight.ExtraBold),
-    Font(R.font.inter_display_black, FontWeight.Black),
-)
-
 val LocalSb = staticCompositionLocalOf { Themes.presets[0].colors }
 
 object Sbt {
@@ -205,16 +183,12 @@ private fun scheme(c: SbColors): ColorScheme {
 fun currentColors(): SbColors {
     val id by Prefs.theme.collectAsState()
     val seed by Prefs.seedColor.collectAsState()
-    val context = LocalContext.current
     val dark = isSystemInDarkTheme()
+    val system = systemColorScheme(dark)
     return remember(id, seed, dark) {
         if (id == Themes.MATERIAL_YOU) {
-            if (Build.VERSION.SDK_INT >= 31) {
-                val s = if (dark) dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
-                Themes.materialYou(s, !dark)
-            } else {
-                Themes.byId("midnight").colors.withAccent(Color(seed))
-            }
+            if (system != null) Themes.materialYou(system, !dark)
+            else Themes.byId("midnight").colors.withAccent(Color(seed))
         } else Themes.byId(id).colors
     }
 }

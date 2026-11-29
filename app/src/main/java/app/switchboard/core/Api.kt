@@ -1,6 +1,5 @@
 package app.switchboard.core
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -13,8 +12,7 @@ import java.net.URLEncoder
 
 /** Global access to the app's single Matrix manager. */
 object Sb {
-    lateinit var context: Context
-    val matrix: MatrixManager by lazy { MatrixManager(context) }
+    val matrix: MatrixManager by lazy { MatrixManager() }
 }
 
 class ApiException(val status: Int, val body: String) : Exception("HTTP $status: $body") {

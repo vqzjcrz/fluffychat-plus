@@ -24,7 +24,8 @@ object AudioPlayer {
     private var player: MediaPlayer? = null
     private var ticker: Job? = null
 
-    fun toggle(context: Context, key: String, source: MediaSource, mime: String?, name: String) {
+    fun toggle(key: String, source: MediaSource, mime: String?, name: String) {
+        val context: Context = app.switchboard.platform.Platform.app
         val s = _state.value
         val p = player
         if (s.key == key && p != null) {
@@ -35,7 +36,7 @@ object AudioPlayer {
         _state.value = State(key = key, loading = true)
         scope.launch {
             try {
-                val file = MediaFiles.file(source, name, mime ?: "audio/ogg", context)
+                val file = MediaFiles.file(source, name, mime ?: "audio/ogg")
                 val mp = MediaPlayer()
                 mp.setDataSource(file.absolutePath)
                 mp.prepare()

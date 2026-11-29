@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import app.switchboard.core.MediaLoader
+import app.switchboard.platform.MediaLoader
 import app.switchboard.core.Prefs
 import app.switchboard.core.Sb
 import app.switchboard.push.Notifier
@@ -16,8 +16,8 @@ import org.matrix.rustcomponents.sdk.initPlatform
 class SbApp : Application(), SingletonImageLoader.Factory by MediaLoader {
     override fun onCreate() {
         super.onCreate()
-        Sb.context = this
-        Prefs.init(this)
+        app.switchboard.platform.Platform.app = this
+        Prefs.init(app.switchboard.platform.SharedPrefsStore(this))
         // The SDK checks TLS certificates through Android's trust store; its native
         // side has to be handed the app context first.
         runCatching {
@@ -25,7 +25,7 @@ class SbApp : Application(), SingletonImageLoader.Factory by MediaLoader {
             org.matrix.rustsdk.Android.init(this)
         }.onFailure { android.util.Log.e("Switchboard", "Android platform init failed", it) }
         runCatching {
-            val logs = app.switchboard.core.Diagnostics.logDir(this)
+            val logs = app.switchboard.core.Diagnostics.logDir()
             initPlatform(
                 TracingConfiguration(
                     logLevel = LogLevel.DEBUG,

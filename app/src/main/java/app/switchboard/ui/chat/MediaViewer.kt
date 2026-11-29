@@ -83,29 +83,6 @@ import org.matrix.rustcomponents.sdk.MediaSource
 import java.io.File
 import kotlin.math.abs
 
-/** One picture or video the viewer can show. */
-data class ViewerItem(
-    val key: String,
-    val source: MediaSource,
-    val thumb: MediaSource?,
-    val isVideo: Boolean,
-    val mime: String?,
-    val filename: String,
-    val sender: String,
-    val ts: Long,
-    val roomId: String?,
-    val eventId: String?,
-    val externalUrl: String? = null,
-)
-
-fun TEvent.toViewerItem(roomId: String?): ViewerItem? = when (val b = body) {
-    is Body.Image -> ViewerItem(key, b.source, b.thumb, false, b.mime, b.filename, senderName, ts, roomId, eventId)
-    is Body.Video -> ViewerItem(key, b.source, b.thumb, true, b.mime, b.filename, senderName, ts, roomId, eventId)
-    is Body.Reel -> ViewerItem(key, b.source, b.thumb, true, b.mime, b.filename, b.author, ts, roomId, eventId, b.url)
-    is Body.Sticker -> ViewerItem(key, b.source, null, false, "image/png", b.body, senderName, ts, roomId, eventId)
-    else -> null
-}
-
 @Composable
 fun MediaViewer(
     items: List<ViewerItem>,
@@ -161,10 +138,10 @@ fun MediaViewer(
                         Text(formatTime(item.ts), color = Color.White.copy(alpha = 0.7f), fontFamily = Inter, maxLines = 1)
                     }
                 }
-                if (item?.externalUrl != null) RoundIcon(Icons.AutoMirrored.Outlined.OpenInNew, "Open on Instagram") { openUri(context, item.externalUrl) }
+                if (item?.externalUrl != null) RoundIcon(Icons.AutoMirrored.Outlined.OpenInNew, "Open on Instagram") { openUri(item.externalUrl) }
                 if (item != null) {
                     RoundIcon(Icons.Outlined.Share, "Share") { scope.launch { shareMedia(context, item) } }
-                    RoundIcon(Icons.Outlined.Download, "Save") { scope.launch { saveMedia(context, item) } }
+                    RoundIcon(Icons.Outlined.Download, "Save") { scope.launch { saveMedia(item) } }
                 }
             }
         }
@@ -222,7 +199,7 @@ private fun VideoPage(item: ViewerItem, active: Boolean, onControls: (Boolean) -
     var file by remember { mutableStateOf<File?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(item.key) {
-        try { file = MediaFiles.file(item.source, item.filename, item.mime ?: "video/mp4", context) } catch (e: Exception) { error = e.message }
+        try { file = MediaFiles.file(item.source, item.filename, item.mime ?: "video/mp4") } catch (e: Exception) { error = e.message }
     }
     val player = remember(item.key) { ExoPlayer.Builder(context).build().apply { repeatMode = ExoPlayer.REPEAT_MODE_ONE } }
     DisposableEffect(item.key) { onDispose { player.release() } }
@@ -373,7 +350,7 @@ private fun VideoPage(item: ViewerItem, active: Boolean, onControls: (Boolean) -
 
 private suspend fun shareMedia(context: Context, item: ViewerItem) {
     try {
-        val f = MediaFiles.file(item.source, item.filename, item.mime ?: "application/octet-stream", context)
+        val f = MediaFiles.file(item.source, item.filename, item.mime ?: "application/octet-stream")
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val out = File(dir, item.filename.ifBlank { "media" }.replace('/', '_'))
         f.copyTo(out, overwrite = true)
@@ -386,9 +363,10 @@ private suspend fun shareMedia(context: Context, item: ViewerItem) {
 }
 
 /** Saves a picture or video to the phone's gallery (Pictures/Switchboard or Movies/Switchboard). */
-suspend fun saveMedia(context: Context, item: ViewerItem) {
+suspend fun saveMedia(item: ViewerItem) {
+    val context: Context = app.switchboard.platform.Platform.app
     try {
-        val f = MediaFiles.file(item.source, item.filename, item.mime ?: "application/octet-stream", context)
+        val f = MediaFiles.file(item.source, item.filename, item.mime ?: "application/octet-stream")
         val mime = item.mime ?: if (item.isVideo) "video/mp4" else "image/jpeg"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, item.filename.ifBlank { "switchboard_${item.ts}" })

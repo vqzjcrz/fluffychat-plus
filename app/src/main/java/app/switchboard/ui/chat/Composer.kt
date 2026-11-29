@@ -1,14 +1,10 @@
 package app.switchboard.ui.chat
 
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.media.MediaRecorder
-import android.net.Uri
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import app.switchboard.core.FileSource
+import app.switchboard.platform.EmojiPickerSheet
+import app.switchboard.platform.VoiceRecorder
+import app.switchboard.platform.rememberAttachmentPicker
+import app.switchboard.platform.rememberMicAccess
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,8 +69,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import app.switchboard.core.Prefs
 import app.switchboard.core.Sb
 import app.switchboard.ui.common.ActionSheet
@@ -128,32 +121,20 @@ fun Composer(
     onSend: () -> Unit,
     onSendLater: () -> Unit,
     onTyping: (Boolean) -> Unit,
-    onPickedFiles: (List<Uri>) -> Unit,
+    onPickedFiles: (List<FileSource>) -> Unit,
     onVoice: (File, Long, List<Float>, String) -> Unit,
 ) {
     val c = Sbt.c
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var attachMenu by remember { mutableStateOf(false) }
     var emojiPicker by remember { mutableStateOf(false) }
     val sendOnEnter by Prefs.sendOnEnter.collectAsState()
-    val recorder = remember { VoiceRecorder(context) }
+    val recorder = remember { VoiceRecorder() }
     var recording by remember { mutableStateOf(false) }
     var recordStart by remember { mutableLongStateOf(0L) }
     var elapsed by remember { mutableLongStateOf(0L) }
-
-    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
-        if (uris.isNotEmpty()) onPickedFiles(uris)
-    }
-    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) onPickedFiles(uris)
-    }
-    var cameraFile by remember { mutableStateOf<File?>(null) }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val f = cameraFile
-        if (ok && f != null) onPickedFiles(listOf(FileProvider.getUriForFile(context, "${context.packageName}.files", f)))
-    }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val picker = rememberAttachmentPicker(onPickedFiles)
+    val mic = rememberMicAccess()
 
     LaunchedEffect(recording) {
         while (recording) { elapsed = System.currentTimeMillis() - recordStart; delay(200) }
@@ -257,8 +238,8 @@ fun Composer(
                         else Modifier.pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown()
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                if (!mic.granted()) {
+                                    mic.request()
                                     waitForUpOrCancellation()
                                     return@awaitEachGesture
                                 }
@@ -278,17 +259,10 @@ fun Composer(
     if (attachMenu) {
         ActionSheet(
             title = null,
-            actions = listOf(
-                SheetAction("Photos and videos", Icons.Outlined.PhotoLibrary) {
-                    pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                },
-                SheetAction("Camera", Icons.Outlined.PhotoCamera) {
-                    val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-                    val f = File(dir, "photo_${System.currentTimeMillis()}.jpg")
-                    cameraFile = f
-                    takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", f))
-                },
-                SheetAction("File", Icons.Outlined.AttachFile) { pickFile.launch(arrayOf("*/*")) },
+            actions = listOfNotNull(
+                SheetAction("Photos and videos", Icons.Outlined.PhotoLibrary) { picker.pickMedia() },
+                picker.takePhoto?.let { take -> SheetAction("Camera", Icons.Outlined.PhotoCamera) { take() } },
+                SheetAction("File", Icons.Outlined.AttachFile) { picker.pickFiles() },
             ),
             onDismiss = { attachMenu = false },
         )
@@ -337,70 +311,5 @@ fun ReadOnlyNote(canPost: Boolean, onAllow: () -> Unit) {
         Spacer(Modifier.width(10.dp))
         Text(if (canPost) "Read-only" else "You can't post in this chat", style = Sbt.small, color = c.textMuted, modifier = Modifier.weight(1f))
         if (canPost) TextButton(onClick = onAllow) { Text("Allow posting", color = c.accent, fontFamily = Inter, fontWeight = FontWeight.Bold) }
-    }
-}
-
-/** Records voice messages as Ogg Opus (or AAC on older phones). */
-class VoiceRecorder(private val context: Context) {
-    data class Result(val file: File, val durationMs: Long, val waveform: List<Float>, val mime: String)
-
-    private var rec: MediaRecorder? = null
-    private var file: File? = null
-    private var started = 0L
-    private var mime = "audio/ogg"
-    private val levels = mutableListOf<Float>()
-    private var sampler: Thread? = null
-
-    fun start(): Boolean = try {
-        val dir = File(context.cacheDir, "voice").apply { mkdirs() }
-        val useOpus = Build.VERSION.SDK_INT >= 29
-        val f = File(dir, "voice_${System.currentTimeMillis()}." + if (useOpus) "ogg" else "m4a")
-        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
-        r.setAudioSource(MediaRecorder.AudioSource.MIC)
-        if (useOpus) {
-            r.setOutputFormat(MediaRecorder.OutputFormat.OGG); r.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS); mime = "audio/ogg"
-        } else {
-            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); mime = "audio/mp4"
-        }
-        r.setAudioSamplingRate(48000)
-        r.setAudioEncodingBitRate(48000)
-        r.setOutputFile(f.absolutePath)
-        r.prepare(); r.start()
-        rec = r; file = f; started = System.currentTimeMillis()
-        levels.clear()
-        sampler = Thread {
-            try {
-                while (rec != null) {
-                    val amp = runCatching { rec?.maxAmplitude ?: 0 }.getOrDefault(0)
-                    synchronized(levels) { levels += (amp / 32767f).coerceIn(0f, 1f) }
-                    Thread.sleep(100)
-                }
-            } catch (_: InterruptedException) {}
-        }.also { it.start() }
-        true
-    } catch (e: Exception) {
-        rec = null; false
-    }
-
-    fun stop(): Result? {
-        val r = rec ?: return null
-        rec = null
-        sampler?.interrupt()
-        return try {
-            r.stop(); r.release()
-            val f = file ?: return null
-            val wf = synchronized(levels) { levels.toList() }
-            Result(f, System.currentTimeMillis() - started, wf.ifEmpty { listOf(0.2f) }, mime)
-        } catch (_: Exception) {
-            runCatching { r.release() }; null
-        }
-    }
-
-    fun cancel() {
-        val r = rec ?: return
-        rec = null
-        sampler?.interrupt()
-        runCatching { r.stop() }; runCatching { r.release() }
-        file?.delete()
     }
 }

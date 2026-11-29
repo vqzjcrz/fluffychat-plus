@@ -1,10 +1,5 @@
 package app.switchboard.ui.settings
 
-import android.content.Intent
-import android.provider.Settings as AndroidSettings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,11 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.switchboard.BuildConfig
 import app.switchboard.core.Prefs
 import app.switchboard.core.Sb
 import app.switchboard.core.Sending
@@ -79,17 +72,16 @@ import org.matrix.rustcomponents.sdk.VerificationState
 fun SettingsScreen() {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val profile by Sb.matrix.profile.collectAsState()
     val recovery by Sb.matrix.recovery.collectAsState()
     val verification by Sb.matrix.verification.collectAsState()
     var editName by remember { mutableStateOf(false) }
     var logout by remember { mutableStateOf(false) }
-    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
+    val pickAvatar = app.switchboard.platform.rememberImagePicker { src ->
+        scope.launch {
             try {
-                val lf = Sending.copyToCache(context, uri)
+                val lf = src.toLocal()
                 Sb.matrix.client?.uploadAvatar(lf.mime, lf.file.readBytes())
                 nav.toast("Profile picture updated")
             } catch (e: Exception) { nav.toast("Couldn't update the picture: ${e.message}") }
@@ -102,7 +94,7 @@ fun SettingsScreen() {
         ScreenHeader("Settings", onBack = { nav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.clickable { pickAvatar.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Box(Modifier.clickable { pickAvatar() }) {
                     Avatar(profile?.avatarUrl, name, size = 76.dp, key = userId)
                     Box(Modifier.align(Alignment.BottomEnd).size(26.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
                         androidx.compose.material3.Icon(Icons.Filled.CameraAlt, "Change picture", tint = c.onAccent, modifier = Modifier.size(15.dp))
@@ -138,7 +130,7 @@ fun SettingsScreen() {
             ListRow("Security and encryption", null, Icons.Outlined.Security) { nav.push(Screen.SettingsSecurity) }
             ListRow("Devices", null, Icons.Outlined.Devices) { nav.push(Screen.SettingsDevices) }
             ListRow("Ignored people", null, Icons.Outlined.Block) { nav.push(Screen.SettingsIgnored) }
-            ListRow("About Switchboard", "Version ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info) { nav.push(Screen.SettingsAbout) }
+            ListRow("About Switchboard", "Version ${app.switchboard.platform.Platform.appVersion}", Icons.Outlined.Info) { nav.push(Screen.SettingsAbout) }
             Hairline()
             ListRow("Log out", null, Icons.AutoMirrored.Outlined.Logout, danger = true) { logout = true }
             Spacer(Modifier.height(40.dp))
@@ -263,7 +255,7 @@ fun SettingsChatScreen() {
         }
     }
     if (pickReaction) {
-        app.switchboard.ui.chat.EmojiPickerSheet(onDismiss = { pickReaction = false }) { Prefs.setDoubleTapReaction(it); pickReaction = false }
+        app.switchboard.platform.EmojiPickerSheet(onDismiss = { pickReaction = false }) { Prefs.setDoubleTapReaction(it); pickReaction = false }
     }
 }
 
@@ -271,17 +263,13 @@ fun SettingsChatScreen() {
 fun SettingsAboutScreen() {
     val c = Sbt.c
     val nav = LocalNav.current
-    val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(c.background)) {
         ScreenHeader("About", onBack = { nav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-            androidx.compose.foundation.Image(
-                androidx.compose.ui.res.painterResource(app.switchboard.R.drawable.logo_mark), null,
-                Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)),
-            )
+            app.switchboard.platform.LogoMark(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp)))
             Spacer(Modifier.height(16.dp))
             Text("Switchboard", style = Sbt.title, color = c.text)
-            Text("Version ${BuildConfig.VERSION_NAME}", style = Sbt.body, color = c.textMuted)
+            Text("Version ${app.switchboard.platform.Platform.appVersion}", style = Sbt.body, color = c.textMuted)
             Spacer(Modifier.height(16.dp))
             Text("A Matrix client for everything you bridge into one place: Discord, Signal, Instagram, WhatsApp and the rest.", style = Sbt.body, color = c.text)
             SectionLabel("Built with")
@@ -295,20 +283,17 @@ fun SettingsAboutScreen() {
                 "Inter typeface (SIL Open Font License 1.1), Rasmus Andersson",
             ).forEach { Text("• $it", style = Sbt.small, color = c.textMuted, modifier = Modifier.padding(vertical = 3.dp)) }
             Spacer(Modifier.height(20.dp))
-            Text("Share logs", style = Sbt.body, color = c.accent, modifier = Modifier.clickable { app.switchboard.core.Diagnostics.shareLogs(context) })
+            Text("Share logs", style = Sbt.body, color = c.accent, modifier = Modifier.clickable { app.switchboard.core.Diagnostics.shareLogs() })
             Spacer(Modifier.height(12.dp))
             Text(
                 "Source code",
                 style = Sbt.body, color = c.accent,
                 modifier = Modifier.clickable {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/vqzjcrz/fluffychat-plus/tree/switchboard")))
+                    app.switchboard.platform.Platform.openUrl("https://github.com/vqzjcrz/fluffychat-plus/tree/switchboard")
                 },
             )
         }
     }
 }
 
-fun openAppNotificationSettings(context: android.content.Context) {
-    val i = Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-    runCatching { context.startActivity(i) }
-}
+fun openAppNotificationSettings() = app.switchboard.platform.Platform.openNotificationSettings()

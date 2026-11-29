@@ -1,6 +1,5 @@
 package app.switchboard.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,9 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import app.switchboard.R
 import app.switchboard.core.AuthState
 import app.switchboard.core.Prefs
 import app.switchboard.core.Sb
@@ -67,7 +64,7 @@ fun SwitchboardApp() {
         when (auth) {
             AuthState.Loading -> Splash()
             AuthState.LoggedOut -> LoginScreen()
-            is AuthState.LoggedIn -> MainScreens(AppState.nav, AppState.roomUi)
+            is AuthState.LoggedIn -> MainLayout(AppState.nav, AppState.roomUi)
         }
     }
 }
@@ -75,34 +72,13 @@ fun SwitchboardApp() {
 @Composable
 private fun Splash() {
     Box(Modifier.fillMaxSize().background(Sbt.c.background), contentAlignment = Alignment.Center) {
-        Image(painterResource(R.drawable.logo_mark), null, Modifier.size(96.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)))
-    }
-}
-
-@Composable
-private fun MainScreens(nav: Nav, ui: RoomUi) {
-    val c = Sbt.c
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(Unit) { nav.messages.collect { snackbar.showSnackbar(it) } }
-    CompositionLocalProvider(LocalNav provides nav, LocalRoomUi provides ui) {
-        Box(Modifier.fillMaxSize().background(c.background).statusBarsPadding().navigationBarsPadding()) {
-            // Home stays underneath so it keeps its place while a chat is open.
-            HomeScreen()
-            val screen = nav.current
-            BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
-            if (screen != Screen.Home) {
-                Box(Modifier.fillMaxSize().background(c.background)) { ScreenContent(screen) }
-            }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
-        }
-        RoomUiHost(ui)
-        VerifyPrompt(nav)
+        app.switchboard.platform.LogoMark(Modifier.size(96.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)))
     }
 }
 
 /** After logging in on a new device, offers to unlock encrypted messages once. */
 @Composable
-private fun VerifyPrompt(nav: Nav) {
+fun VerifyPrompt(nav: Nav) {
     val verification by Sb.matrix.verification.collectAsState()
     val loaded by Sb.matrix.loaded.collectAsState()
     val key = "verify_prompt_" + (Sb.matrix.userId ?: "")
@@ -127,7 +103,7 @@ private fun VerifyPrompt(nav: Nav) {
 }
 
 @Composable
-private fun ScreenContent(s: Screen) {
+fun ScreenContent(s: Screen) {
     when (s) {
         Screen.Home -> {}
         is Screen.Chat -> ChatScreen(s.roomId, s.eventId)

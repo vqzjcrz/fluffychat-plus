@@ -1,9 +1,5 @@
 package app.switchboard.ui.chat
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -62,47 +58,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.emoji2.emojipicker.EmojiPickerView
 import app.switchboard.core.Sb
 import app.switchboard.ui.common.Avatar
 import app.switchboard.ui.theme.Inter
 import app.switchboard.ui.theme.Sbt
 
 val quickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🙏", "🔥")
-
-/**
- * Full-height emoji picker. It's a plain dialog rather than a bottom sheet: a sheet's
- * drag gesture fights the picker's own scrolling, so the list couldn't scroll.
- */
-@Composable
-fun EmojiPickerSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val c = Sbt.c
-    val light = c.isLight
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 12.dp)
-                .clip(RoundedCornerShape(20.dp)).background(c.surface),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Pick an emoji", style = Sbt.body, color = c.text, modifier = Modifier.weight(1f))
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Close", tint = c.textMuted) }
-            }
-            AndroidView(
-                factory = { ctx ->
-                    val themed = android.view.ContextThemeWrapper(ctx, if (light) app.switchboard.R.style.Theme_Switchboard_PickerLight else app.switchboard.R.style.Theme_Switchboard_Picker)
-                    EmojiPickerView(themed).apply {
-                        setOnEmojiPickedListener { item -> onPick(item.emoji); onDismiss() }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f),
-            )
-        }
-    }
-}
 
 data class MsgAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val danger: Boolean = false, val run: () -> Unit)
 
@@ -147,14 +108,9 @@ fun MessageActionSheet(ev: TEvent, actions: List<MsgAction>, onReact: (String) -
     }
 }
 
-fun copyText(context: Context, text: String) {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("message", text))
-}
+fun copyText(text: String) = app.switchboard.platform.Platform.copyText(text)
 
-fun shareText(context: Context, text: String) {
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
-}
+fun shareText(text: String) = app.switchboard.platform.Platform.shareText(text)
 
 /** Picks a chat to forward a message to. */
 @Composable
@@ -193,7 +149,6 @@ fun ForwardDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
 
 @Composable
 fun SourceDialog(json: String, onDismiss: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Event source") },
@@ -202,7 +157,7 @@ fun SourceDialog(json: String, onDismiss: () -> Unit) {
                 Text(json, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Sbt.c.text)
             }
         },
-        confirmButton = { TextButton(onClick = { copyText(context, json); onDismiss() }) { Text("Copy") } },
+        confirmButton = { TextButton(onClick = { copyText(json); onDismiss() }) { Text("Copy") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }

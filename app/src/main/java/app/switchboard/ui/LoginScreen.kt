@@ -1,8 +1,5 @@
 package app.switchboard.ui
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -34,13 +31,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import app.switchboard.R
 import app.switchboard.core.Sb
 import app.switchboard.ui.common.Kicker
 import app.switchboard.ui.theme.Sbt
@@ -49,7 +43,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen() {
     val c = Sbt.c
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
@@ -71,7 +64,7 @@ fun LoginScreen() {
         verticalArrangement = Arrangement.Top,
     ) {
         Spacer(Modifier.height(56.dp))
-        Image(painterResource(R.drawable.logo_mark), null, Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, c.line, RoundedCornerShape(22.dp)))
+        app.switchboard.platform.LogoMark(Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, c.line, RoundedCornerShape(22.dp)))
         Spacer(Modifier.height(22.dp))
         Kicker("Matrix client")
         Text("Switchboard", style = Sbt.title, color = c.text)
@@ -102,7 +95,7 @@ fun LoginScreen() {
             Spacer(Modifier.height(12.dp))
             Text(error!!, color = c.danger, style = Sbt.small)
             hint?.let { Spacer(Modifier.height(6.dp)); Text(it, color = c.textMuted, style = Sbt.small) }
-            androidx.compose.material3.TextButton(onClick = { app.switchboard.core.Diagnostics.shareLogs(context) }) {
+            androidx.compose.material3.TextButton(onClick = { app.switchboard.core.Diagnostics.shareLogs() }) {
                 Text("Share logs", color = c.accent)
             }
         }
@@ -140,7 +133,7 @@ fun LoginScreen() {
                             error = "This server doesn't offer single sign-on. Use your username and password."
                         } else {
                             val url = Sb.matrix.startSso(serverFromUser())
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            app.switchboard.platform.Platform.openUrl(url)
                         }
                     } catch (e: Exception) {
                         error = friendlyLoginError(e)

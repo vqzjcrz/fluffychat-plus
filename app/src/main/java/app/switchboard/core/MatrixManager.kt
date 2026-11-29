@@ -1,8 +1,7 @@
 package app.switchboard.core
 
-import android.content.Context
+import app.switchboard.platform.Platform
 import android.util.Log
-import app.switchboard.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +55,7 @@ sealed interface AuthState {
 data class SpaceChildRef(val roomId: String, val order: String?, val suggested: Boolean)
 
 /** Owns the Matrix client: login, sync and the live list of rooms. */
-class MatrixManager(private val context: Context) {
+class MatrixManager {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _auth = MutableStateFlow<AuthState>(AuthState.Loading)
@@ -111,15 +110,15 @@ class MatrixManager(private val context: Context) {
 
     private fun newPassphrase(): String {
         val b = ByteArray(32); SecureRandom().nextBytes(b)
-        return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+        return java.util.Base64.getEncoder().withoutPadding().encodeToString(b)
     }
 
     private fun builder(storeDir: String, passphrase: String): ClientBuilder {
-        val data = File(context.filesDir, "matrix/$storeDir").apply { mkdirs() }
-        val cache = File(context.cacheDir, "matrix/$storeDir").apply { mkdirs() }
+        val data = File(Platform.dataDir, "matrix/$storeDir").apply { mkdirs() }
+        val cache = File(Platform.cacheDir, "matrix/$storeDir").apply { mkdirs() }
         return ClientBuilder()
             .sqliteStore(SqliteStoreBuilder(data.absolutePath, cache.absolutePath).passphrase(passphrase))
-            .userAgent("Switchboard/${BuildConfig.VERSION_NAME} (Android)")
+            .userAgent("Switchboard/${Platform.appVersion} (${Platform.name})")
             .autoEnableCrossSigning(true)
             .autoEnableBackups(true)
             .backupDownloadStrategy(BackupDownloadStrategy.AFTER_DECRYPTION_FAILURE)
@@ -200,7 +199,7 @@ class MatrixManager(private val context: Context) {
     suspend fun loginWithPassword(server: String, user: String, password: String) = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (pendingLogin == null || pendingServer != server.trim()) checkServer(server)
         val (c, dir) = pendingLogin!!
-        c.login(user.trim(), password, "Switchboard (Android)", null)
+        c.login(user.trim(), password, Platform.deviceName, null)
         finishLogin(c, dir, pendingPassphrase!!)
     }
 
@@ -208,7 +207,7 @@ class MatrixManager(private val context: Context) {
     suspend fun startSso(server: String): String = kotlinx.coroutines.withContext(Dispatchers.IO) {
         if (pendingLogin == null || pendingServer != server.trim()) checkServer(server)
         val (c, _) = pendingLogin!!
-        val h = c.startSsoLogin(SSO_REDIRECT, null)
+        val h = c.startSsoLogin(Platform.ssoRedirect(), null)
         ssoHandler = h
         h.url()
     }
@@ -234,13 +233,13 @@ class MatrixManager(private val context: Context) {
 
     suspend fun logout() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val c = client
-        try { app.switchboard.push.PushSetup.unregister(context) } catch (_: Exception) {}
+        try { Platform.onLogout() } catch (_: Exception) {}
         try { syncService?.stop() } catch (_: Exception) {}
         try { c?.logout() } catch (e: Exception) { Log.w(TAG, "logout", e) }
         teardown()
         stored?.let {
-            File(context.filesDir, "matrix/${it.storeDir}").deleteRecursively()
-            File(context.cacheDir, "matrix/${it.storeDir}").deleteRecursively()
+            File(Platform.dataDir, "matrix/${it.storeDir}").deleteRecursively()
+            File(Platform.cacheDir, "matrix/${it.storeDir}").deleteRecursively()
         }
         SessionStore.clear()
         Prefs.clearAll()
@@ -292,7 +291,7 @@ class MatrixManager(private val context: Context) {
                     }
                 }
                 Bridges.init(this@MatrixManager)
-                app.switchboard.push.PushSetup.ensureRegistered(context)
+                Platform.onSyncStarted()
             } catch (e: Exception) {
                 Log.e(TAG, "sync start failed", e)
             }
@@ -498,6 +497,5 @@ class MatrixManager(private val context: Context) {
 
     companion object {
         const val TAG = "Switchboard"
-        const val SSO_REDIRECT = "app.switchboard://sso"
     }
 }

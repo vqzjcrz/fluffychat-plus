@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         val nav = AppState.nav
         val data = intent.data
-        if (intent.action == Intent.ACTION_VIEW && data != null && data.toString().startsWith(MatrixManager.SSO_REDIRECT)) {
+        if (intent.action == Intent.ACTION_VIEW && data != null && data.toString().startsWith(app.switchboard.platform.Platform.SSO_REDIRECT)) {
             Sb.matrix.scope.launch {
                 runCatching { Sb.matrix.finishSso(data.toString()) }
                     .onFailure { nav.toast("Sign-in failed: ${it.message}") }
@@ -56,12 +56,12 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
                 val uri = streamExtra(intent)
-                nav.push(Screen.Share(text, listOfNotNull(uri)))
+                nav.push(Screen.Share(text, listOfNotNull(uri).map { app.switchboard.platform.UriSource(it) }))
             }
             Intent.ACTION_SEND_MULTIPLE -> {
                 val uris = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
-                nav.push(Screen.Share(intent.getStringExtra(Intent.EXTRA_TEXT), uris ?: emptyList()))
+                nav.push(Screen.Share(intent.getStringExtra(Intent.EXTRA_TEXT), (uris ?: emptyList()).map { app.switchboard.platform.UriSource(it) }))
             }
         }
     }
