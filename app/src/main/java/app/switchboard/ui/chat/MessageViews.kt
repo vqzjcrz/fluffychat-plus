@@ -117,6 +117,12 @@ class MessageCallbacks(
     val onOpenPanel: () -> Unit = {},
 )
 
+/** Reacts with the double-tap emoji, unless you already have. */
+fun reactWithDoubleTap(ev: TEvent, cb: MessageCallbacks) {
+    val emoji = Prefs.doubleTapReaction.value
+    if (emoji.isNotEmpty() && ev.eventId != null && ev.reactions.none { it.key == emoji && it.mine }) cb.onReact(ev, emoji)
+}
+
 /**
  * Where a message's text sits, so a long press can tell words (select text), links
  * (share) and everything else (message actions) apart.
@@ -388,7 +394,13 @@ private fun BubbleContent(ev: TEvent, own: Boolean, sameAsPrev: Boolean, sameAsN
                 Text(it, style = Sbt.body, color = fg, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
-        is Body.Reel -> ReelCard(b, onClick = { cb.onOpenMedia(ev) }, onLong = long)
+        is Body.Reel -> {
+            val doubleTap by Prefs.doubleTapReaction.collectAsState()
+            ReelCard(
+                b, onClick = { cb.onOpenMedia(ev) }, onLong = long,
+                onDoubleClick = if (doubleTap.isNotEmpty()) ({ reactWithDoubleTap(ev, cb) }) else null,
+            )
+        }
         is Body.Sticker -> MediaThumb(b.source, b.w.coerceAtMost(200), b.h.coerceAtMost(200), maxW = 180, onClick = {}, onLong = long, bubble = false)
         is Body.Audio -> Box(bubbleMod.background(bg).combinedClickable(onClick = tap, onLongClick = long).padding(10.dp)) { AudioRow(ev.key, b, fg) }
         is Body.File -> FileRow(b, fg, bubbleMod.background(bg), long)
@@ -529,12 +541,13 @@ private fun PlayBadge() {
 /** A reel as a tall 9:16 card, like a reel shared in an Instagram DM. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ReelCard(b: Body.Reel, onClick: () -> Unit, onLong: (() -> Unit)?) {
+fun ReelCard(b: Body.Reel, onClick: () -> Unit, onLong: (() -> Unit)?, onDoubleClick: (() -> Unit)? = null) {
     val c = Sbt.c
     val context = LocalContext.current
     Box(
         Modifier.width(220.dp).aspectRatio(9f / 16f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF1A1A1E))
-            .border(1.dp, c.line, RoundedCornerShape(16.dp)).combinedClickable(onClick = onClick, onLongClick = onLong),
+            .border(1.dp, c.line, RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLong, onDoubleClick = onDoubleClick),
     ) {
         if (b.thumb != null) {
             AsyncImage(

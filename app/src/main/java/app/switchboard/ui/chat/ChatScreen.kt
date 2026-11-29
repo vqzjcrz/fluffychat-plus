@@ -514,7 +514,16 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
         BackHandler(enabled = panel) { panel = false }
 
         viewerKey?.let { key ->
-            if (viewerItems.isNotEmpty()) MediaViewer(viewerItems, key) { viewerKey = null }
+            if (viewerItems.isNotEmpty()) MediaViewer(
+                viewerItems, key,
+                onDoubleTap = { vi ->
+                    val ev = items.firstOrNull { it.key == vi.key } as? TEvent
+                    val emoji = Prefs.doubleTapReaction.value
+                    if (ev != null && emoji.isNotEmpty() && ev.eventId != null && ev.reactions.none { it.key == emoji && it.mine }) {
+                        scope.launch { runCatching { tl.timeline?.toggleReaction(ev.id, emoji) } }
+                    }
+                },
+            ) { viewerKey = null }
         }
     }
 

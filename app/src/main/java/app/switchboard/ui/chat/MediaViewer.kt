@@ -11,6 +11,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import app.switchboard.core.Prefs
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,13 +107,20 @@ fun TEvent.toViewerItem(roomId: String?): ViewerItem? = when (val b = body) {
 }
 
 @Composable
-fun MediaViewer(items: List<ViewerItem>, startKey: String, onClose: () -> Unit) {
+fun MediaViewer(
+    items: List<ViewerItem>,
+    startKey: String,
+    /** Double-tapping a video reacts to its message (shown when there's a message to react to). */
+    onDoubleTap: ((ViewerItem) -> Unit)? = null,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val start = items.indexOfFirst { it.key == startKey }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = start) { items.size }
     val dragY = remember { Animatable(0f) }
-    var chrome by remember { mutableStateOf(true) }
+    // Videos open clean (no bars or controls); a tap brings them up.
+    var chrome by remember { mutableStateOf(items.getOrNull(start)?.isVideo != true) }
     BackHandler(onBack = onClose)
     val alpha = (1f - abs(dragY.value) / 1200f).coerceIn(0.2f, 1f)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = alpha))) {
@@ -125,7 +141,11 @@ fun MediaViewer(items: List<ViewerItem>, startKey: String, onClose: () -> Unit) 
                 },
         ) { page ->
             val item = items[page]
-            if (item.isVideo) VideoPage(item, active = pager.currentPage == page) { chrome = !chrome }
+            if (item.isVideo) VideoPage(
+                item, active = pager.currentPage == page,
+                onControls = { visible -> if (pager.currentPage == page) chrome = visible },
+                onDoubleTap = onDoubleTap?.let { f -> { f(item) } },
+            )
             else ImagePage(item) { chrome = !chrome }
         }
         if (chrome) {
@@ -197,7 +217,7 @@ private fun ImagePage(item: ViewerItem, onTap: () -> Unit) {
 }
 
 @Composable
-private fun VideoPage(item: ViewerItem, active: Boolean, onTap: () -> Unit) {
+private fun VideoPage(item: ViewerItem, active: Boolean, onControls: (Boolean) -> Unit, onDoubleTap: (() -> Unit)?) {
     val context = LocalContext.current
     var file by remember { mutableStateOf<File?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -214,31 +234,85 @@ private fun VideoPage(item: ViewerItem, active: Boolean, onTap: () -> Unit) {
     var fast by remember { mutableStateOf(false) }
     LaunchedEffect(fast) { player.setPlaybackSpeed(if (fast) 2f else 1f) }
     val haptic = LocalHapticFeedback.current
+    // Player controls start hidden; one tap shows them, a double tap reacts.
+    var controls by remember { mutableStateOf(false) }
+    val doubleTap by rememberUpdatedState(onDoubleTap)
+    var view by remember { mutableStateOf<PlayerView?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(player, active) {
+        while (active) {
+            val d = player.duration
+            progress = if (d > 0) (player.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+            delay(50)
+        }
+    }
+    val pop = remember { Animatable(0f) }
+    var popCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(popCount) {
+        if (popCount == 0) return@LaunchedEffect
+        pop.snapTo(1f)
+        delay(450)
+        pop.animateTo(0f, tween(300))
+    }
     Box(
         Modifier.fillMaxSize().pointerInput(item.key) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val controlsShown = controls
+                var tapped = false
                 val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
                         val ch = e.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
-                        if (!ch.pressed || e.changes.size > 1) return@withTimeoutOrNull false
+                        if (e.changes.size > 1) return@withTimeoutOrNull false
+                        if (!ch.pressed) {
+                            // With the controls hidden, taps are ours (show controls or react),
+                            // so the player doesn't toggle its controls on its own.
+                            if (!controlsShown) ch.consume()
+                            tapped = true
+                            return@withTimeoutOrNull false
+                        }
                         if ((ch.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
                     }
                     @Suppress("UNREACHABLE_CODE") false
                 }
-                if (held != null || file == null) return@awaitEachGesture
-                try {
-                    fast = true
-                    player.playWhenReady = true
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    // Keep the hold from also toggling the player controls, swiping pages or closing.
-                    do {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        e.changes.forEach { it.consume() }
-                    } while (e.changes.any { it.pressed })
-                } finally {
-                    fast = false
+                if (held == null) {
+                    if (file == null) return@awaitEachGesture
+                    try {
+                        fast = true
+                        player.playWhenReady = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        // Keep the hold from also toggling the player controls, swiping pages or closing.
+                        do {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            e.changes.forEach { it.consume() }
+                        } while (e.changes.any { it.pressed })
+                    } finally {
+                        fast = false
+                    }
+                    return@awaitEachGesture
+                }
+                if (!tapped || controlsShown || file == null) return@awaitEachGesture
+                val second = if (doubleTap == null) null
+                else withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                }
+                if (second == null) {
+                    view?.showController()
+                    return@awaitEachGesture
+                }
+                second.consume()
+                var moved = false
+                do {
+                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                    val ch = e.changes.firstOrNull { it.id == second.id }
+                    if (ch != null && (ch.position - second.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                    if (!moved) e.changes.forEach { it.consume() }
+                } while (!moved && e.changes.any { it.pressed })
+                if (!moved) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    doubleTap?.invoke()
+                    popCount++
                 }
             }
         },
@@ -254,10 +328,41 @@ private fun VideoPage(item: ViewerItem, active: Boolean, onTap: () -> Unit) {
                 CircularProgressIndicator(color = Color.White)
             }
             else -> AndroidView(
-                factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true; setShowNextButton(false); setShowPreviousButton(false) } },
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        this.player = player
+                        useController = true
+                        controllerAutoShow = false
+                        setShowNextButton(false)
+                        setShowPreviousButton(false)
+                        setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { v ->
+                                controls = v == android.view.View.VISIBLE
+                                onControls(controls)
+                            },
+                        )
+                        hideController()
+                        view = this
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        // Instagram-style progress line along the bottom while the controls are hidden.
+        if (file != null && !controls) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().height(3.dp)
+                .background(Color.White.copy(alpha = 0.3f)),
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Color.White))
+        }
+        if (pop.value > 0f) Text(
+            Prefs.doubleTapReaction.value.ifEmpty { "\u2764\uFE0F" }, fontSize = 96.sp,
+            modifier = Modifier.align(Alignment.Center).graphicsLayer {
+                alpha = pop.value
+                val sc = 0.8f + 0.4f * pop.value
+                scaleX = sc; scaleY = sc
+            },
+        )
         if (fast) Text(
             "2× ▸▸", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp)
