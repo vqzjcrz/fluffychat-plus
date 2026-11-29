@@ -1,0 +1,83 @@
+# Builds the Matrix Rust SDK (matrix-sdk-ffi) for Linux x86_64 at the same commit
+# the Android app's SDK uses, and generates its Kotlin/JVM bindings. Published once
+# per SDK commit as a prerelease (tag linux-sdk-<commit>) for the desktop build.
+name: Switchboard Linux SDK
+
+on:
+  push:
+    branches: [switchboard]
+    paths:
+      - desktop/sdk/**
+      - .github/workflows/switchboard-linux-sdk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sdk:
+    # Older glibc, so the library runs on any current distribution.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for an existing build
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COMMIT=$(tr -d '[:space:]' < desktop/sdk/rust-sdk.commit)
+          TAG="linux-sdk-${COMMIT:0:12}"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Get matrix-rust-sdk
+        if: steps.check.outputs.exists != 'true'
+        run: |
+          mkdir rust-sdk && cd rust-sdk
+          git init -q
+          git remote add origin https://github.com/matrix-org/matrix-rust-sdk
+          git fetch -q --depth 1 origin "${{ steps.check.outputs.commit }}"
+          git checkout -q FETCH_HEAD
+          # JVM bindings: use JNA's cleaner instead of Android's SystemCleaner.
+          find . -name uniffi.toml -exec sed -i 's/^android_cleaner *= *true/android_cleaner = false/; s/^android *= *true/android = false/' {} +
+          cat bindings/matrix-sdk-ffi/uniffi.toml
+      - name: Install Rust
+        if: steps.check.outputs.exists != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          sudo apt-get update -q && sudo apt-get install -y -q cmake clang
+      - uses: Swatinem/rust-cache@v2
+        if: steps.check.outputs.exists != 'true'
+        with:
+          workspaces: rust-sdk
+      - name: Build matrix-sdk-ffi
+        if: steps.check.outputs.exists != 'true'
+        working-directory: rust-sdk
+        run: |
+          set -o pipefail
+          cargo build -p matrix-sdk-ffi --profile reldev 2>&1 | tail -40
+          ls -la target/reldev/libmatrix_sdk_ffi.so
+      - name: Generate Kotlin bindings
+        if: steps.check.outputs.exists != 'true'
+        working-directory: rust-sdk
+        run: |
+          set -o pipefail
+          cargo run -p uniffi-bindgen -- generate --library target/reldev/libmatrix_sdk_ffi.so \
+            --language kotlin --out-dir ../out/kotlin --no-format 2>&1 | tail -20
+          if grep -rln "android\.\(os\|system\)" ../out/kotlin; then echo "Android-only code left in bindings"; exit 1; fi
+          mkdir -p ../out/native/linux-x86-64
+          cp target/reldev/libmatrix_sdk_ffi.so ../out/native/linux-x86-64/
+          strip --strip-debug ../out/native/linux-x86-64/libmatrix_sdk_ffi.so
+          cd ../out && tar -czf ../linux-sdk.tgz kotlin native && ls -la ../linux-sdk.tgz
+      - name: Publish
+        if: steps.check.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.check.outputs.tag }}" linux-sdk.tgz --prerelease \
+            --title "Matrix SDK for Linux (${{ steps.check.outputs.tag }})" \
+            --notes "matrix-sdk-ffi built for Linux x86_64 from matrix-rust-sdk ${{ steps.check.outputs.commit }}, with Kotlin/JVM bindings. Used to build Switchboard for Linux. Not an app release." \
+            --target "${{ github.sha }}"
