@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,7 +59,7 @@ fun SettingsNotificationsScreen() {
             ToggleRow("Keep running in the background", "Notifications keep coming; open Switchboard again to bring the window back", background) {
                 background = it; Prefs.putBool(app.switchboard.KEY_BACKGROUND, it)
             }
-            app.switchboard.ui.common.ListRow("Quit Switchboard", "Ctrl+Q", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ExitToApp) {
+            app.switchboard.ui.common.ListRow("Quit Switchboard", "Ctrl+Q", Icons.AutoMirrored.Outlined.ExitToApp) {
                 kotlin.system.exitProcess(0)
             }
             SectionLabel("Tip")

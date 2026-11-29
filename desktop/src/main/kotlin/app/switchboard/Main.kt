@@ -59,6 +59,10 @@ fun main(args: Array<String>) {
         println("Matrix SDK loaded: $sha ${md.javaClass.simpleName}")
         exitProcess(0)
     }
+    if (args.firstOrNull() == "--screenshots") {
+        Screens.render(File(args.getOrNull(1) ?: "screens"))
+        exitProcess(0)
+    }
     // Only one Switchboard at a time: launching it again shows the running one.
     if (signalRunningInstance()) exitProcess(0)
     listenForOtherLaunches()

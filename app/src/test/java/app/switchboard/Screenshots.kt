@@ -83,8 +83,8 @@ class Screenshots {
     @Before
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        Sb.context = app
-        Prefs.init(app)
+        app.switchboard.platform.Platform.app = app
+        Prefs.init(app.switchboard.platform.SharedPrefsStore(app))
         val rooms = listOf(
             room("!reels", "Reels", "Maria · DM — no way 😂", "Reels hub", 2, unread = 3),
             room("!maria", "Maria Lopez", "did you see the reel I sent?", "Maria", 5, unread = 1, direct = true, members = 2, heroes = listOf("@instagram_1:hs")),

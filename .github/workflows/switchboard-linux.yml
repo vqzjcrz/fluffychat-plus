@@ -59,6 +59,20 @@ jobs:
           APP=desktop/build/compose/binaries/main/app/switchboard
           ls "$APP/lib/app/resources"
           "$APP/bin/switchboard" --self-test 2>&1 | tee -a build.log
+      - name: Render screenshots
+        if: inputs.shots || contains(github.event.head_commit.message, '[shots]')
+        continue-on-error: true
+        run: |
+          JAVA_TOOL_OPTIONS=-Djava.awt.headless=true desktop/build/compose/binaries/main/app/switchboard/bin/switchboard --screenshots "$RUNNER_TEMP/shots" 2>&1 | tail -40 | tee "$RUNNER_TEMP/shots-log.txt" || true
+          mkdir -p "$RUNNER_TEMP/shots" && cp "$RUNNER_TEMP/shots-log.txt" "$RUNNER_TEMP/shots/log.txt"
+          cd "$RUNNER_TEMP/shots"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b switchboard-linux-screens
+          git add -A
+          git commit -qm "Linux screens for ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" switchboard-linux-screens
       - name: Package
         run: |
           mkdir -p out/switchboard-linux
