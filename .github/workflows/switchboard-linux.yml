@@ -1,0 +1,124 @@
+# Builds Switchboard for Linux (x86_64) and publishes it as a prerelease (tag
+# switchboard-linux-<run number>), so the Android update checker ignores it.
+name: Build Switchboard for Linux
+
+on:
+  push:
+    branches: [switchboard]
+    paths:
+      - desktop/**
+      - app/src/main/java/**
+      - .github/workflows/switchboard-linux.yml
+  workflow_dispatch:
+    inputs:
+      deps:
+        description: "Also publish the offline dependency bundle"
+        type: boolean
+        default: false
+      shots:
+        description: "Also render screenshots"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: switchboard-linux
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Get the Matrix SDK for Linux
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          COMMIT=$(tr -d '[:space:]' < desktop/sdk/rust-sdk.commit)
+          mkdir -p desktop/sdk/linux
+          gh release download "linux-sdk-${COMMIT:0:12}" -p linux-sdk.tgz -D "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/linux-sdk.tgz" -C desktop/sdk/linux
+          ls desktop/sdk/linux/native/linux-x86-64
+      - name: Build
+        working-directory: desktop
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace -PsbVersion=1.0.${{ github.run_number }} createDistributable 2>&1 | tee ../build.log
+      - name: Check that the SDK loads
+        run: |
+          set -o pipefail
+          APP=desktop/build/compose/binaries/main/app/switchboard
+          ls "$APP/lib/app/resources"
+          "$APP/bin/switchboard" --self-test 2>&1 | tee -a build.log
+      - name: Package
+        run: |
+          mkdir -p out/switchboard-linux
+          cp -r desktop/build/compose/binaries/main/app/switchboard out/switchboard-linux/switchboard
+          cp desktop/packaging/install.sh desktop/packaging/switchboard.desktop desktop/packaging/switchboard.svg desktop/packaging/switchboard.png out/switchboard-linux/
+          cat > out/switchboard-linux/README.txt <<'TXT'
+          Switchboard for Linux (x86_64)
+
+          Install for your user:   ./install.sh
+          Then open Switchboard from your app launcher, or run: switchboard
+          Update: download a newer build and run ./install.sh again.
+          Uninstall:               ./install.sh --uninstall
+
+          Optional extras: libnotify (notify-send) for notifications, ffmpeg for
+          voice messages and video thumbnails, and a video player (mpv) for videos.
+          TXT
+          sed -i 's/^          //' out/switchboard-linux/README.txt
+          tar -C out -czf switchboard-linux-x86_64.tar.gz switchboard-linux
+          ls -la switchboard-linux-x86_64.tar.gz
+      - name: Publish build errors
+        if: failure()
+        run: |
+          {
+            echo "Run ${{ github.run_number }} for ${{ github.sha }}"
+            if [ -f build.log ]; then
+              echo "== Error lines =="
+              grep -nE "^e: |error:|Error:|FAILURE|What went wrong|Exception|Could not|Caused by" build.log | head -400 || true
+              echo "== Last 150 lines =="
+              tail -150 build.log
+            else
+              echo "The build step didn't run; an earlier step failed."
+            fi
+          } > build-errors.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan switchboard-linux-ci-logs
+          git rm -rf --cached . > /dev/null
+          git add -f build-errors.txt
+          git commit -m "Linux build errors for run ${{ github.run_number }}"
+          git push -f origin switchboard-linux-ci-logs
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: switchboard-linux-${{ github.run_number }}
+          name: Switchboard for Linux ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body: |
+            Switchboard for Linux (x86_64), built from ${{ github.sha }}.
+            Download switchboard-linux-x86_64.tar.gz, extract it and run ./install.sh.
+          files: switchboard-linux-x86_64.tar.gz
+      - name: Publish dependency bundle
+        if: always() && (inputs.deps || contains(github.event.head_commit.message, '[deps]'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd desktop && gradle --no-daemon compileKotlin > /dev/null 2>&1 || true)
+          tar -C ~/.gradle/caches -czf sb-desktop-gradle-cache.tgz modules-2
+          ls -la sb-desktop-gradle-cache.tgz
+          gh release create "switchboard-linux-deps-${{ github.run_number }}" sb-desktop-gradle-cache.tgz \
+            --prerelease --title "Switchboard for Linux build dependencies ${{ github.run_number }}" \
+            --notes "Offline dependency bundle for building Switchboard for Linux. Not an app release." \
+            --target "${{ github.sha }}"

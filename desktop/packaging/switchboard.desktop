@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Switchboard
+GenericName=Matrix client
+Comment=Chat with everything you bridge into Matrix
+Exec=@EXEC@ %U
+Icon=switchboard
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=matrix;chat;discord;signal;whatsapp;instagram;
+StartupWMClass=app-switchboard-MainKt
+SingleMainWindow=true

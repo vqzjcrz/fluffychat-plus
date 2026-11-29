@@ -1,0 +1,4 @@
+build/
+.gradle/
+sdk/linux/
+.kotlin/
