@@ -63,6 +63,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
@@ -224,7 +230,13 @@ fun Composer(
                         imeAction = if (sendOnEnter) ImeAction.Send else ImeAction.Default,
                     ),
                     keyboardActions = KeyboardActions(onSend = { if (state.text.text.isNotBlank()) onSend() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    // Hardware keyboards (and Linux): Enter sends, Shift+Enter starts a new line.
+                    modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                        if (sendOnEnter && e.type == KeyEventType.KeyDown && (e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.isShiftPressed) {
+                            if (state.text.text.isNotBlank()) onSend()
+                            true
+                        } else false
+                    },
                 )
             }
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { emojiPicker = true }, contentAlignment = Alignment.Center) {

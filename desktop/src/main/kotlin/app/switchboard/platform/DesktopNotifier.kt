@@ -37,6 +37,7 @@ object DesktopNotifier {
     private val last = ConcurrentHashMap<String, Pair<Long, Long>>()
     private val shownIds = ConcurrentHashMap<String, String>()
     private var primed = false
+    private var startedAt = 0L
 
     /** Whether the Switchboard window has focus (set by Main). */
     @Volatile var windowFocused = true
@@ -53,6 +54,7 @@ object DesktopNotifier {
         if (job != null) return
         _available.value = Platform.has("notify-send")
         primed = false
+        startedAt = System.currentTimeMillis()
         job = Sb.matrix.scope.launch {
             Sb.matrix.summaries.collect { all -> check(all) }
         }
@@ -75,8 +77,9 @@ object DesktopNotifier {
     }
 
     private fun check(all: Map<String, RoomSummary>) {
-        // The first list after starting is what was already there: nothing to announce.
-        if (!primed) {
+        // Right after starting, the chat list fills in over several updates: that's what was
+        // already there, so nothing is announced until it settles.
+        if (!primed || System.currentTimeMillis() - startedAt < 20_000) {
             all.values.forEach { last[it.id] = it.notificationCount to it.lastTs }
             primed = all.isNotEmpty()
             return
