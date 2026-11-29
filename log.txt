@@ -1,0 +1,5 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
+wrote 1_login.png
+wrote 2_chats.png
+wrote 3_space.png
+wrote 4_style.png
