@@ -1,7 +1,7 @@
 # Switchboard
 
-A Matrix client for Android, built for people who bridge everything into one
-place: Discord servers, Signal, Instagram, WhatsApp and the rest. Native
+A Matrix client for Android and Linux, built for people who bridge everything
+into one place: Discord servers, Signal, Instagram, WhatsApp and the rest. Native
 Kotlin and Jetpack Compose on the official
 [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk), with
 end-to-end encryption, sliding sync and push notifications through
@@ -17,6 +17,41 @@ URL and set **Filter APKs by regular expression** to `switchboard\.apk`.
 
 Switchboard has its own app ID (`app.switchboard`), so it installs next to any
 other Matrix app.
+
+## Switchboard for Linux
+
+The same app for x86_64 Linux desktops (tested on CachyOS/Arch with Hyprland;
+it runs through XWayland). Get `switchboard-linux-x86_64.tar.gz` from the
+`switchboard-linux-N` pre-releases, then:
+
+```sh
+tar -xzf switchboard-linux-x86_64.tar.gz
+cd switchboard-linux
+./install.sh          # installs to ~/.local/opt/switchboard, adds a launcher entry and `switchboard`
+```
+
+Run `./install.sh` from a newer build to update, or `./install.sh --uninstall`
+to remove it. The Java runtime is bundled. Optional extras:
+`libnotify` (notify-send) for notifications, `ffmpeg` for voice messages and
+video thumbnails, and a video player such as `mpv`.
+
+How it differs from the phone app:
+
+- Two panes: spaces and chats on the left, the open chat on the right. Escape
+  or the mouse's back button goes back; Ctrl+Q quits.
+- Notifications come from the running app through `notify-send` (swaync, mako,
+  dunst…), follow the same push rules, mutes, snoozes and quiet reels, and open
+  the chat when clicked. Closing the window keeps it running in the background
+  (change it in Settings → Notifications); launching it again brings the window
+  back. To start it with Hyprland: `exec-once = switchboard`.
+- Pictures open in the app; videos and reels play in your default video player.
+- Files are picked with the system file chooser; saved media goes to Downloads.
+- Single sign-on returns to a one-time web server on 127.0.0.1.
+- Settings (including the session) live in `~/.config/switchboard/settings.json`
+  (readable only by you); messages and keys in `~/.local/share/switchboard`.
+
+It's a separate device on your account: sign in, then verify it with your
+recovery key or from your phone.
 
 ## First start
 
@@ -167,6 +202,24 @@ Locally: JDK 21, Gradle 8.14 and the Android SDK (platform 35, build tools 35),
 then `gradle :app:assembleRelease`. For a machine without network access, run
 the workflow with **Also publish the offline dependency bundle**; it uploads
 the Gradle cache and SDK parts as a `switchboard-deps-N` pre-release.
+
+### Linux
+
+`desktop/` is a Compose for Desktop project. Its `syncShared` task copies the
+shared code from `app/src/main/java` (everything except the Android-only files
+listed in `desktop/build.gradle.kts`); the Linux versions of those files are in
+`desktop/src/main/kotlin` under the same names, mostly in
+`app.switchboard.platform`. The Matrix SDK for Linux is built from source at
+the same matrix-rust-sdk commit as the Android SDK
+(`desktop/sdk/rust-sdk.commit`) by `.github/workflows/switchboard-linux-sdk.yml`
+and published once as a `linux-sdk-<commit>` pre-release.
+`.github/workflows/switchboard-linux.yml` downloads it, builds the app with a
+bundled Java runtime, checks that the SDK loads, and publishes
+`switchboard-linux-N` as a pre-release (so Obtainium ignores it).
+
+Locally: unpack the SDK release into `desktop/sdk/linux`, then in `desktop/`
+run `gradle run` (or `gradle createDistributable`).
+`switchboard --screenshots <dir>` renders the main screens with sample data.
 
 ## License
 

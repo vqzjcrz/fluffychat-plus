@@ -95,6 +95,7 @@ fun main(args: Array<String>) {
     }.onFailure { System.err.println("Matrix SDK logging: ${it.message}") }
 
     Sb.matrix.restore()
+    Sb.matrix.onForeground()
 
     // The mouse's back button goes back, like Escape.
     Toolkit.getDefaultToolkit().addAWTEventListener({ e ->
@@ -140,6 +141,7 @@ fun main(args: Array<String>) {
                 window.addWindowFocusListener(object : WindowAdapter() {
                     override fun windowGainedFocus(e: WindowEvent?) {
                         DesktopNotifier.windowFocused = true
+                        Sb.matrix.onForeground()
                         Platform.activeRoom?.let { DesktopNotifier.clear(it) }
                     }
                     override fun windowLostFocus(e: WindowEvent?) { DesktopNotifier.windowFocused = false }

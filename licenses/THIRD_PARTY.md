@@ -12,4 +12,15 @@
 | rustls-platform-verifier Android component (`org.rustls.platformverifier.CertificateVerifier`), rustls contributors | Apache License 2.0 or MIT |
 | Inter typeface, Rasmus Andersson | SIL Open Font License 1.1 (see `Inter-OFL.txt`) |
 
+Switchboard for Linux also uses:
+
+| Component | License |
+| --- | --- |
+| matrix-rust-sdk (`matrix-sdk-ffi`, built from source for Linux with UniFFI bindings), The Matrix.org Foundation | Apache License 2.0 |
+| Compose Multiplatform and Skiko, JetBrains | Apache License 2.0 |
+| jsoup, Jonathan Hedley | MIT |
+| JSON in Java (org.json) | Public domain |
+| Emoji list from emojibase-data, Miles Johnson | MIT |
+| Eclipse Temurin Java runtime (bundled) | GPL 2.0 with the Classpath Exception |
+
 The Apache License 2.0 text: https://www.apache.org/licenses/LICENSE-2.0

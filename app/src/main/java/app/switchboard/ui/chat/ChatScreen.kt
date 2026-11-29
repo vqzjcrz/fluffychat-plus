@@ -546,7 +546,7 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             }
         }
         ev.toViewerItem(roomId)?.let { vi ->
-            actions += MsgAction("Save to phone", ActionIcons.save) { scope.launch { saveMedia(vi) } }
+            actions += MsgAction(if (app.switchboard.platform.Platform.isDesktop) "Save to Downloads" else "Save to phone", ActionIcons.save) { scope.launch { saveMedia(vi) } }
         }
         if (ev.body is Body.File) {
             val b = ev.body as Body.File

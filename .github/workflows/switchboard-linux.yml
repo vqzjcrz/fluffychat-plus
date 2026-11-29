@@ -47,7 +47,9 @@ jobs:
           mkdir -p desktop/sdk/linux
           gh release download "linux-sdk-${COMMIT:0:12}" -p linux-sdk.tgz -D "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/linux-sdk.tgz" -C desktop/sdk/linux
-          ls desktop/sdk/linux/native/linux-x86-64
+          # Drops the symbol table (the library's exported functions stay): about 40 MB smaller.
+          strip --strip-unneeded desktop/sdk/linux/native/linux-x86-64/libmatrix_sdk_ffi.so
+          ls -la desktop/sdk/linux/native/linux-x86-64
       - name: Build
         working-directory: desktop
         run: |

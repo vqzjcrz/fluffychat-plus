@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +62,10 @@ fun LoginScreen() {
 
     Column(
         Modifier.fillMaxSize().background(c.background).systemBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp),
+            .verticalScroll(rememberScrollState())
+            // On a computer screen, keep the form a comfortable width in the middle.
+            .wrapContentWidth(androidx.compose.ui.Alignment.CenterHorizontally).widthIn(max = 520.dp)
+            .padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Top,
     ) {
         Spacer(Modifier.height(56.dp))
