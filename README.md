@@ -29,13 +29,18 @@ other Matrix app.
 
 Needs a homeserver with Simplified Sliding Sync (any recent Synapse).
 
+If sign-in fails, **Share logs** (on the sign-in screen and in Settings)
+collects the SDK and certificate-check logs so the cause can be found.
+
 ## Notifications
 
 Install a [UnifiedPush](https://unifiedpush.org) app such as
 [ntfy](https://ntfy.sh) and pick it in **Settings → Notifications**. Switchboard
 registers a pusher on your homeserver that goes through your ntfy server's
 Matrix gateway (`/_matrix/push/v1/notify`), so notifications arrive while the
-app is closed. Notification Reply and Mark as read work from the shade.
+app is closed. Notifications show the chat's picture, and Reply and Mark as
+read work from the shade. Reels in Instagram chats stay quiet; only the Reels
+room notifies.
 
 Snoozed chats don't notify until the snooze ends; the check happens on the
 phone, so the snooze ends on its own.
@@ -56,6 +61,8 @@ phone, so the snooze ends on its own.
   chats / Unmute all chats**.
 - **Space color**: the space and its chats take that accent color on top of
   your theme. Backgrounds and text keep their contrast.
+- Chats without a category sit under a default **Chats** heading (**Channels**
+  in Discord spaces).
 - **Media** tab: every photo, video and reel shared in the space's chats.
   Tap to view and swipe through; long-press to jump to the message.
 - **Members** tab, **Browse rooms in this space** to join rooms you aren't in.
@@ -81,9 +88,17 @@ phone, so the snooze ends on its own.
 
 - Text with Markdown, replies, edits, reactions (quick row plus a full emoji
   picker), deleting, forwarding, copying, links, mentions with `@` suggestions.
+- **Double-tap a message to react** (turn it on and pick the emoji in
+  Settings → Chats).
+- Hold on words to **select text**; hold on a link to **share it**. Links get
+  previews.
+- **Search messages** in a chat. Search results, pins and replies open far-back
+  messages in place, with the conversation around them.
 - Photos, videos, GIFs, files, camera, voice messages (tap the mic to record, then send or discard).
-- **Reels** from the Instagram bridge and the reels hub show as 9:16 cards and
-  play in the viewer. Drag a video or picture down to close the viewer.
+- **Reels** from the Instagram bridge and the reels hub show as 9:16 cards with
+  the message sent alongside them, and play in the viewer without controls and
+  with a thin progress line. Double-tap a reel to react; hold any video or reel
+  to play it at 2× speed. Drag a video or picture down to close the viewer.
 - **Pin for me**: pin a message just for yourself, even in read-only chats.
   Pins (yours and the room's) show in a bar under the title.
 - **Send later**: hold the send button for 1 hour, 3 hours, tonight, tomorrow
@@ -100,12 +115,22 @@ phone, so the snooze ends on its own.
 - Polls (vote), locations, stickers, read receipts, typing, "New" marker, jump
   to replies, date dividers.
 
+### Privacy toward bridges
+
+Both are in **Settings → Chats** and are off by default:
+
+- **Send read receipts when I read**: while it's off, others (and the bridges
+  behind them) only see that you've read a chat once you send something in it.
+- **Show when I'm typing**: while it's off, no one sees you typing, including
+  on Discord, Signal, WhatsApp and Instagram.
+
 ### Everything else
 
 - Themes: Mono (default), Midnight, AMOLED, Graphite, Nord, Mocha, Forest,
   Paper and Sand, plus Material You. Text uses Inter.
-- Home screen **chat widget**: pick a chat; shows recent messages and the
-  unread count (red with @ for mentions). Tap ⇄ to switch it to another chat.
+- Home screen **chat widget**: pick a chat; scroll through its last 20 full
+  messages, with the unread count (red with @ for mentions). It follows new
+  messages as they arrive. Tap ⇄ to switch it to another chat.
 - Share to Switchboard from other apps; open matrix.to links.
 - New chats, groups and spaces; join by address or link; invites.
 - Chat details: notifications per chat, members, invite, remove or ban,
@@ -145,6 +170,8 @@ the Gradle cache and SDK parts as a `switchboard-deps-N` pre-release.
 
 ## License
 
-Switchboard's code is original. Third-party parts and their licenses are
-listed in [licenses/THIRD_PARTY.md](licenses/THIRD_PARTY.md) and in the app
-under Settings → About.
+Switchboard's own code is released under the [MIT License](LICENSE).
+Third-party parts keep their own licenses, listed in
+[licenses/THIRD_PARTY.md](licenses/THIRD_PARTY.md) and in the app under
+Settings → About. The Inter typeface is under the SIL Open Font License
+([licenses/Inter-OFL.txt](licenses/Inter-OFL.txt)).
