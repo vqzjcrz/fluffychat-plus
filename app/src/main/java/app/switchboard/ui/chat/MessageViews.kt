@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -432,7 +433,8 @@ private fun MessageText(b: Body.Text, own: Boolean, fg: Color, cb: MessageCallba
     val roomId = LocalRoomId.current
     val namesVersion by app.switchboard.core.MemberNames.version.collectAsState()
     val text = remember(b, colors, roomId, namesVersion) {
-        val html = b.html?.let { app.switchboard.core.MemberNames.rewriteMentions(it, roomId) }
+        val mentionHex = String.format("#%06X", colors.mention.toArgb() and 0xFFFFFF)
+        val html = b.html?.let { app.switchboard.core.MemberNames.rewriteMentions(it, roomId, mentionHex) }
         val t = RichText.render(b.text, html, colors, own2) { cb.onLink(it) }
         if (b.emote) androidx.compose.ui.text.buildAnnotatedString { append("* "); append(t) } else t
     }
