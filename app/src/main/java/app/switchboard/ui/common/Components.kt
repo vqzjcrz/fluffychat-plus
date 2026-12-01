@@ -63,7 +63,8 @@ private fun String.codePointAtOrNull(i: Int) = if (length > i) codePointAt(i) el
 @Composable
 fun Avatar(url: String?, name: String, size: Dp = 48.dp, key: String = name, shape: androidx.compose.ui.graphics.Shape = CircleShape, modifier: Modifier = Modifier, grayscale: Boolean = false) {
     val context = coil3.compose.LocalPlatformContext.current
-    val px = (size.value * 2).toInt().coerceIn(48, 512)
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val px = (size.value * density.coerceAtLeast(1.5f) * 1.5f).toInt().coerceIn(64, 512)
     val mxc = remember(url, px) { Mxc.avatar(url, px) }
     val fallback: @Composable () -> Unit = {
         Box(Modifier.size(size).clip(shape).background(if (grayscale) Color(0xFF3A3A40) else colorFor(key)), contentAlignment = Alignment.Center) {
@@ -80,6 +81,8 @@ fun Avatar(url: String?, name: String, size: Dp = 48.dp, key: String = name, sha
         contentScale = ContentScale.Crop,
         colorFilter = if (grayscale) grayFilter else null,
         alpha = if (grayscale) 0.75f else 1f,
+        // Smooth scaling: the default filtering makes downscaled pictures look jagged on desktop screens.
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
         modifier = modifier.size(size).clip(shape),
         loading = { fallback() },
         error = { fallback() },
