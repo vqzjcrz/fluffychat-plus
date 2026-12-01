@@ -79,7 +79,7 @@ fun SpacesPanel(currentRoom: String, startSpace: String?, onOpen: (String) -> Un
                     Modifier.padding(vertical = 5.dp).clip(CircleShape)
                         .then(if (sel) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
                         .clickable { space = s.id }.padding(3.dp),
-                ) { Avatar(s.avatarUrl, s.realName, size = 42.dp, key = s.id, grayscale = !sel) }
+                ) { Avatar(s.avatarUrl, s.realName, size = 42.dp, key = s.id) }
             }
         }
         VerticalDivider(thickness = 1.dp, color = c.line)

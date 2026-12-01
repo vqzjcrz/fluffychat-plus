@@ -100,7 +100,7 @@ fun Rail(
                             ),
                         ) {
                             RailSlot(selected = isSel, badge = badges[space.id], onClick = { onSelect(space.id) }, lifted = isDragging) {
-                                Avatar(space.avatarUrl, space.realName, size = ItemSize, key = space.id, grayscale = !isSel && !isDragging)
+                                Avatar(space.avatarUrl, space.realName, size = ItemSize, key = space.id)
                             }
                         }
                     }
