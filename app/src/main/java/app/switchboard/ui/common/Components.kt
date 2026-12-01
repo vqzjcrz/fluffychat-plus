@@ -76,7 +76,13 @@ fun Avatar(url: String?, name: String, size: Dp = 48.dp, key: String = name, sha
         return
     }
     SubcomposeAsyncImage(
-        model = remember(mxc) { ImageRequest.Builder(context).data(mxc).build() },
+        model = remember(mxc) {
+            ImageRequest.Builder(context).data(mxc)
+                // On Linux, Coil shrinks pictures to the exact icon size without smoothing, which
+                // looks jagged; keeping the (small) thumbnail as is lets Skia scale it smoothly.
+                .apply { if (app.switchboard.platform.Platform.isDesktop) size(coil3.size.Size.ORIGINAL) }
+                .build()
+        },
         contentDescription = null,
         contentScale = ContentScale.Crop,
         colorFilter = if (grayscale) grayFilter else null,
