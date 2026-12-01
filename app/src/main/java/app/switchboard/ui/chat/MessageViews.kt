@@ -113,6 +113,9 @@ class MessageCallbacks(
     val onOpenPanel: () -> Unit = {},
 )
 
+/** The chat being shown, for names that depend on the chat (mentions). */
+val LocalRoomId = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
 /** Reacts with the double-tap emoji, unless you already have. */
 fun reactWithDoubleTap(ev: TEvent, cb: MessageCallbacks) {
     val emoji = Prefs.doubleTapReaction.value
@@ -426,8 +429,11 @@ private fun MessageText(b: Body.Text, own: Boolean, fg: Color, cb: MessageCallba
         quote = fg.copy(alpha = 0.75f),
     )
     val own2 = Sb.matrix.userId
-    val text = remember(b, colors) {
-        val t = RichText.render(b.text, b.html, colors, own2) { cb.onLink(it) }
+    val roomId = LocalRoomId.current
+    val namesVersion by app.switchboard.core.MemberNames.version.collectAsState()
+    val text = remember(b, colors, roomId, namesVersion) {
+        val html = b.html?.let { app.switchboard.core.MemberNames.rewriteMentions(it, roomId) }
+        val t = RichText.render(b.text, html, colors, own2) { cb.onLink(it) }
         if (b.emote) androidx.compose.ui.text.buildAnnotatedString { append("* "); append(t) } else t
     }
     hit.text = text

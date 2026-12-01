@@ -118,6 +118,11 @@ import java.util.Locale
 
 @Composable
 fun ChatScreen(roomId: String, eventId: String?) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRoomId provides roomId) { ChatScreenContent(roomId, eventId) }
+}
+
+@Composable
+private fun ChatScreenContent(roomId: String, eventId: String?) {
     val nav = LocalNav.current
     val summaries by Sb.matrix.summaries.collectAsState()
     val children by Sb.matrix.spaceChildren.collectAsState()
