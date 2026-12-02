@@ -395,10 +395,29 @@ private fun BubbleContent(ev: TEvent, own: Boolean, sameAsPrev: Boolean, sameAsN
         }
         is Body.Reel -> {
             val doubleTap by Prefs.doubleTapReaction.collectAsState()
-            ReelCard(
-                b, onClick = { cb.onOpenMedia(ev) }, onLong = long,
-                onDoubleClick = if (doubleTap.isNotEmpty()) ({ reactWithDoubleTap(ev, cb) }) else null,
-            )
+            val quick by Prefs.reelReactions.collectAsState()
+            val quickOn by Prefs.reelReactionsOn.collectAsState()
+            Row(verticalAlignment = Alignment.Bottom) {
+                ReelCard(
+                    b, onClick = { cb.onOpenMedia(ev) }, onLong = long,
+                    onDoubleClick = if (doubleTap.isNotEmpty()) ({ reactWithDoubleTap(ev, cb) }) else null,
+                )
+                // Quick reactions beside the reel (Settings → Chats → Reel reaction buttons).
+                if (quickOn && quick.isNotEmpty() && ev.eventId != null) {
+                    Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quick.forEach { emoji ->
+                            val mine = ev.reactions.any { it.key == emoji && it.mine }
+                            Box(
+                                Modifier.size(40.dp).clip(CircleShape)
+                                    .background(if (mine) Sbt.c.accent.copy(alpha = 0.25f) else Sbt.c.surface)
+                                    .border(1.dp, if (mine) Sbt.c.accent else Sbt.c.line, CircleShape)
+                                    .clickable { cb.onReact(ev, emoji) },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(emoji, fontSize = 20.sp) }
+                        }
+                    }
+                }
+            }
         }
         is Body.Sticker -> MediaThumb(b.source, b.w.coerceAtMost(200), b.h.coerceAtMost(200), maxW = 180, onClick = {}, onLong = long, bubble = false)
         is Body.Audio -> Box(bubbleMod.background(bg).combinedClickable(onClick = tap, onLongClick = long).padding(10.dp)) { AudioRow(ev.key, b, fg) }

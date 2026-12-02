@@ -3,6 +3,7 @@ package app.switchboard.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,6 +212,7 @@ fun ToggleRow(title: String, subtitle: String?, checked: Boolean, onChange: (Boo
     }) { onChange(!checked) }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SettingsChatScreen() {
     val nav = LocalNav.current
@@ -224,6 +226,9 @@ fun SettingsChatScreen() {
     val publicReceipts by Prefs.publicReceipts.collectAsState()
     val doubleTap by Prefs.doubleTapReaction.collectAsState()
     var pickReaction by remember { mutableStateOf(false) }
+    val quick by Prefs.reelReactions.collectAsState()
+    val quickOn by Prefs.reelReactionsOn.collectAsState()
+    var pickSlot by remember { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxSize().background(Sbt.c.background)) {
         ScreenHeader("Chats", onBack = { nav.pop() })
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -252,6 +257,41 @@ fun SettingsChatScreen() {
                     Text(doubleTap, fontSize = 26.sp)
                 }
             }
+            ToggleRow("Reel reaction buttons", "Quick reactions beside reels", quickOn) { Prefs.setReelReactionsOn(it) }
+            if (quickOn) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    for (i in 0 until 4) {
+                        val e = quick.getOrNull(i)
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(Sbt.c.surface)
+                                .border(1.dp, Sbt.c.line, CircleShape)
+                                .combinedClickable(
+                                    onClick = { pickSlot = i },
+                                    onLongClick = { if (e != null) Prefs.setReelReactions(quick.filterIndexed { j, _ -> j != i }) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (e != null) Text(e, fontSize = 24.sp) else Text("+", fontSize = 22.sp, color = Sbt.c.textMuted)
+                        }
+                    }
+                }
+                Text(
+                    "Tap a button to change it, hold to remove it.",
+                    style = Sbt.small, color = Sbt.c.textMuted, modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+    }
+    pickSlot?.let { slot ->
+        app.switchboard.platform.EmojiPickerSheet(onDismiss = { pickSlot = null }) { emoji ->
+            val list = quick.toMutableList()
+            if (slot < list.size) list[slot] = emoji else list.add(emoji)
+            Prefs.setReelReactions(list.distinct())
+            pickSlot = null
         }
     }
     if (pickReaction) {

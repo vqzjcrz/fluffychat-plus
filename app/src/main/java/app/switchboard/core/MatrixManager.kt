@@ -234,6 +234,7 @@ class MatrixManager {
     suspend fun logout() = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val c = client
         try { Platform.onLogout() } catch (_: Exception) {}
+        ReelReads.stop()
         try { syncService?.stop() } catch (_: Exception) {}
         try { c?.logout() } catch (e: Exception) { Log.w(TAG, "logout", e) }
         teardown()
@@ -292,6 +293,7 @@ class MatrixManager {
                 }
                 Bridges.init(this@MatrixManager)
                 Platform.onSyncStarted()
+                ReelReads.start(scope)
             } catch (e: Exception) {
                 Log.e(TAG, "sync start failed", e)
             }

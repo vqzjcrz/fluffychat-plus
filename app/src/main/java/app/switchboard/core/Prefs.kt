@@ -38,6 +38,8 @@ object Prefs {
         _linkPreviews.value = sp.getBoolean(KEY_PREVIEWS, true)
         _sendTyping.value = sp.getBoolean(KEY_TYPING, false)
         _publicReceipts.value = sp.getBoolean(KEY_RECEIPTS_OUT, false)
+        _reelReactions.value = (sp.getString(KEY_REEL_REACTIONS, null) ?: DEFAULT_REEL_REACTIONS).split('|').filter { it.isNotBlank() }
+        _reelReactionsOn.value = sp.getBoolean(KEY_REEL_REACTIONS_ON, true)
         _doubleTapReaction.value = sp.getString(KEY_DOUBLE_TAP, "\u2764\uFE0F") ?: ""
         _railLabels.value = sp.getBoolean(KEY_RAIL_LABELS, false)
     }
@@ -53,6 +55,9 @@ object Prefs {
     private const val KEY_PREVIEWS = "link_previews"
     private const val KEY_TYPING = "send_typing"
     private const val KEY_RECEIPTS_OUT = "public_read_receipts"
+    private const val KEY_REEL_REACTIONS = "reel_reactions"
+    private const val KEY_REEL_REACTIONS_ON = "reel_reactions_on"
+    private const val DEFAULT_REEL_REACTIONS = "\u2764\uFE0F|\uD83D\uDE02|\uD83D\uDE2E|\uD83D\uDD25"
     private const val KEY_DOUBLE_TAP = "double_tap_reaction"
     private const val KEY_RAIL_LABELS = "rail_labels"
 
@@ -102,6 +107,18 @@ object Prefs {
     private val _publicReceipts = MutableStateFlow(false)
     val publicReceipts: StateFlow<Boolean> = _publicReceipts
     fun setPublicReceipts(v: Boolean) { _publicReceipts.value = v; sp.putBoolean(KEY_RECEIPTS_OUT, v) }
+
+    /** Quick reaction buttons shown beside reels (up to 4). */
+    private val _reelReactions = MutableStateFlow(DEFAULT_REEL_REACTIONS.split('|'))
+    val reelReactions: StateFlow<List<String>> = _reelReactions
+    fun setReelReactions(v: List<String>) {
+        val list = v.filter { it.isNotBlank() }.take(4)
+        _reelReactions.value = list
+        sp.putString(KEY_REEL_REACTIONS, list.joinToString("|"))
+    }
+    private val _reelReactionsOn = MutableStateFlow(true)
+    val reelReactionsOn: StateFlow<Boolean> = _reelReactionsOn
+    fun setReelReactionsOn(v: Boolean) { _reelReactionsOn.value = v; sp.putBoolean(KEY_REEL_REACTIONS_ON, v) }
 
     /** Emoji to react with when double-tapping a message; empty turns it off. */
     private val _doubleTapReaction = MutableStateFlow("\u2764\uFE0F")
