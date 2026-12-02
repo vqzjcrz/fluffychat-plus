@@ -49,6 +49,8 @@ object Notifier {
 
     /** The chat on screen right now; its messages don't notify. */
     @Volatile var activeRoom: String? = null
+    /** Whether Switchboard is on screen. */
+    @Volatile var appVisible = false
 
     private data class Line(val sender: String, val senderId: String, val text: String, val ts: Long, val icon: IconCompat?)
     private const val PIC = 128
@@ -70,7 +72,10 @@ object Notifier {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     suspend fun show(context: Context, item: NotificationItem, roomId: String, eventId: String) {
-        if (!canPost(context) || roomId == activeRoom) return
+        // The open chat only stays quiet while Switchboard is on screen; once you leave the
+        // app with a chat open, that chat notifies again.
+        if (!canPost(context)) { PushLog.note("$roomId $eventId: notifications are off for Switchboard"); return }
+        if (roomId == activeRoom && appVisible) { PushLog.note("$roomId $eventId: chat is open on screen"); return }
         val roomName = Sb.matrix.accountData.plus.nickname(roomId) ?: item.roomInfo.displayName
         val senderName = item.senderInfo.displayName ?: "Someone"
         val open = PendingIntent.getActivity(
@@ -94,7 +99,8 @@ object Notifier {
             }
             is NotificationEvent.Timeline -> {
                 val content = ev.event.content()
-                val text = (content as? TimelineEventContent.MessageLike)?.content?.let { Previews.notificationBody(it) } ?: return
+                val text = (content as? TimelineEventContent.MessageLike)?.content?.let { Previews.notificationBody(it) }
+                    ?: run { PushLog.note("$roomId $eventId: not a message (${content.javaClass.simpleName})"); return }
                 val senderId = ev.event.senderId()
                 val senderPic = withTimeoutOrNull(3000) { picture(item.senderInfo.avatarUrl, senderName, senderId) } ?: letter(senderName, senderId)
                 val icon = IconCompat.createWithBitmap(senderPic)
@@ -273,6 +279,19 @@ class NotificationActionReceiver : BroadcastReceiver() {
             } finally {
                 pending.finish()
             }
+        }
+    }
+}
+
+/** A short log of what happened to each push (in Share logs), to trace missing notifications. */
+object PushLog {
+    private val file get() = java.io.File(app.switchboard.core.Diagnostics.logDir(), "push.log")
+
+    fun note(line: String) {
+        runCatching {
+            val f = file
+            if (f.length() > 512_000) f.writeText("")
+            f.appendText("${java.time.LocalDateTime.now()} $line\n")
         }
     }
 }

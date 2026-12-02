@@ -144,13 +144,20 @@ object PushSetup {
             if (unread == 0) Notifier.cancelAll(context)
             return
         }
-        if (Snooze.isSnoozed(roomId)) return
-        val client = waitForClient() ?: return
+        PushLog.note("push $roomId $eventId")
+        if (Snooze.isSnoozed(roomId)) { PushLog.note("$roomId $eventId: snoozed"); return }
+        val client = waitForClient() ?: run { PushLog.note("$roomId $eventId: not signed in yet (no client after 15s)"); return }
         val setup = Sb.matrix.syncService?.let { NotificationProcessSetup.SingleProcess(it) } ?: NotificationProcessSetup.MultipleProcesses
         val nc = client.notificationClient(setup)
-        when (val st = nc.getNotification(roomId, eventId)) {
-            is NotificationStatus.Event -> if (!QuietReels.applies(roomId, st.item.rawEvent)) Notifier.show(context, st.item, roomId, eventId)
-            else -> {}
+        val st = try { nc.getNotification(roomId, eventId) } catch (e: Exception) {
+            PushLog.note("$roomId $eventId: couldn't fetch the event: ${e.message}")
+            return
+        }
+        when (st) {
+            is NotificationStatus.Event ->
+                if (QuietReels.applies(roomId, st.item.rawEvent)) PushLog.note("$roomId $eventId: reel kept quiet")
+                else Notifier.show(context, st.item, roomId, eventId)
+            else -> PushLog.note("$roomId $eventId: ${st.javaClass.simpleName}")
         }
         app.switchboard.widget.ChatWidget.updateAll(context)
     }
