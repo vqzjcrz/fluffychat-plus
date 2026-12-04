@@ -1,5 +1,6 @@
 package app.switchboard.ui.chat
 
+import app.switchboard.core.Sending
 import app.switchboard.core.FileSource
 import app.switchboard.platform.EmojiPickerSheet
 import app.switchboard.platform.VoiceRecorder
@@ -102,6 +103,9 @@ class ComposerState {
     }
 
     fun clear() { text = TextFieldValue(""); replyTo = null; editing = null; mentions.clear() }
+
+    /** What to send in [roomId]: Markdown, or exactly as typed if the chat is set to plain text. */
+    fun content(roomId: String) = Sending.compose(roomId, text.text.trim(), mentions.toList())
 
     /** The text to send, with mentions turned into Markdown links. */
     fun markdown(): Pair<String, List<String>> {

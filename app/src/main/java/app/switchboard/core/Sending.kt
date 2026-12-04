@@ -17,7 +17,14 @@ import org.matrix.rustcomponents.sdk.Timeline
 import org.matrix.rustcomponents.sdk.UploadParameters
 import org.matrix.rustcomponents.sdk.UploadSource
 import org.matrix.rustcomponents.sdk.VideoInfo
+import org.matrix.rustcomponents.sdk.EmoteMessageContent
+import org.matrix.rustcomponents.sdk.MessageType
+import org.matrix.rustcomponents.sdk.RoomMessageEventContentWithoutRelation
+import org.matrix.rustcomponents.sdk.TextMessageContent
+import org.matrix.rustcomponents.sdk.messageEventContentFromHtml
+import org.matrix.rustcomponents.sdk.messageEventContentFromHtmlAsEmote
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdown
+import org.matrix.rustcomponents.sdk.messageEventContentNew
 import org.matrix.rustcomponents.sdk.messageEventContentFromMarkdownAsEmote
 import java.io.File
 import java.time.Duration
@@ -83,6 +90,45 @@ object Sending {
         val emote = text.startsWith("/me ")
         val c = if (emote) messageEventContentFromMarkdownAsEmote(text.removePrefix("/me ")) else messageEventContentFromMarkdown(text)
         c.withMentions(Mentions(mentions, text.contains("@room")))
+    }
+
+    /**
+     * What I typed, in the chat's text mode. [mentions] are (display name, user ID) pairs
+     * inserted with the @ picker. Markdown chats turn them into links; plain-text chats
+     * send the text exactly as typed (*, _, ` and friends stay literal) and only wrap the
+     * mentions themselves in links so they still ping.
+     */
+    fun compose(roomId: String?, text: String, mentions: List<Pair<String, String>>): RoomMessageEventContentWithoutRelation {
+        val used = mentions.distinct().filter { (name, _) -> text.contains("@$name") }
+        if (roomId == null || !Prefs.isPlainText(roomId)) {
+            var md = text
+            used.forEach { (name, id) -> md = md.replace("@$name", "[$name](https://matrix.to/#/$id)") }
+            return content(md, used.map { it.second })
+        }
+        val emote = text.startsWith("/me ")
+        val body = if (emote) text.removePrefix("/me ") else text
+        val c = if (used.isEmpty()) {
+            messageEventContentNew(
+                if (emote) MessageType.Emote(EmoteMessageContent(body, null)) else MessageType.Text(TextMessageContent(body, null)),
+            )
+        } else {
+            var html = escapeHtml(body)
+            used.sortedByDescending { it.first.length }.forEach { (name, id) ->
+                html = html.replace(escapeHtml("@$name"), "<a href=\"https://matrix.to/#/${escapeHtml(id)}\">${escapeHtml(name)}</a>")
+            }
+            html = html.replace("\n", "<br>")
+            if (emote) messageEventContentFromHtmlAsEmote(body, html) else messageEventContentFromHtml(body, html)
+        }
+        return c.withMentions(Mentions(used.map { it.second }, body.contains("@room")))
+    }
+
+    private fun escapeHtml(s: String) = buildString(s.length) {
+        s.forEach { ch ->
+            when (ch) {
+                '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;"); '"' -> append("&quot;")
+                else -> append(ch)
+            }
+        }
     }
 }
 

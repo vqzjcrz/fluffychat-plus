@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MarkChatUnread
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.TextFormat
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
@@ -328,11 +329,12 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
         bridgeName ?: if (summary.isDirect) "Direct message" else null,
         if (!summary.isDirect || summary.joinedCount > 2) "${summary.joinedCount} members" else null,
     ).joinToString(" · ").ifEmpty { "Chat" }
-    val hint = if (isChannel) "Message #${name.removePrefix("#")}" else "Message $name"
+    val plainText = Prefs.plainTextRooms.collectAsState().value.contains(roomId)
+    val hint = (if (isChannel) "Message #${name.removePrefix("#")}" else "Message $name") + if (plainText) " · plain text" else ""
 
     fun send() {
-        val (md, ids) = composer.markdown()
-        if (md.isBlank()) return
+        if (composer.text.text.isBlank()) return
+        val content = runCatching { composer.content(roomId) }.getOrElse { nav.toast("Couldn't send: ${it.message}"); return }
         val editing = composer.editing
         val reply = composer.replyTo
         composer.clear()
@@ -343,7 +345,6 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             val t = (if (focused) runCatching { room.timeline() }.getOrNull() else tl.timeline) ?: return@launch
             if (editing == null) Receipts.beforeSending(t)
             try {
-                val content = Sending.content(md, ids)
                 when {
                     editing != null -> t.edit(editing.id, EditedContent.RoomMessage(content))
                     reply?.eventId != null -> t.sendReply(content, reply.eventId)
@@ -615,6 +616,8 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             else SheetAction("Snooze", Icons.Outlined.Bedtime) { ui.snoozeFor = listOf(roomId) },
             SheetAction("Rename for me", Icons.Outlined.DriveFileRenameOutline) { ui.renameFor = summary },
             SheetAction("Mark as unread", Icons.Outlined.MarkChatUnread) { scope.launch { runCatching { RoomActions.markUnread(roomId) }; nav.pop() } },
+            if (plainText) SheetAction("Turn formatting back on", Icons.Outlined.TextFormat, subtitle = "*bold*, _italic_ and `code` will format again") { Prefs.setPlainText(roomId, false) }
+            else SheetAction("Send as plain text", Icons.Outlined.TextFormat, subtitle = "No formatting: * _ ` and # stay as typed in this chat") { Prefs.setPlainText(roomId, true) },
         )
         if (summary.canSendMessages) {
             actions += SheetAction(if (readOnly) "Allow posting" else "Make read-only", if (readOnly) Icons.Outlined.LockOpen else Icons.Outlined.Lock) {

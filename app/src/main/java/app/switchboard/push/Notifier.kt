@@ -266,7 +266,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (!text.isNullOrEmpty()) {
                             val t = room.timeline()
                             app.switchboard.core.Receipts.beforeSending(t)
-                            t.send(Sending.content(text, emptyList()))
+                            t.send(Sending.compose(roomId, text, emptyList()))
                             Notifier.addOwnReply(context, roomId, text)
                         }
                     }

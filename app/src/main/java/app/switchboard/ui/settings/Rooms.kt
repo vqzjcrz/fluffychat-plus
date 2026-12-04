@@ -324,7 +324,7 @@ fun ShareScreen(text: String?, uris: List<app.switchboard.core.FileSource>) {
                     scope.launch {
                         try {
                             val t = Sb.matrix.room(s.id)!!.timeline()
-                            if (!text.isNullOrBlank() && uris.isEmpty()) t.send(Sending.content(text, emptyList()))
+                            if (!text.isNullOrBlank() && uris.isEmpty()) t.send(Sending.compose(s.id, text, emptyList()))
                             for (u in uris) Sending.sendFile(t, u.toLocal(), null, if (uris.size == 1) text else null)
                         } catch (e: Exception) { nav.toast("Couldn't share: ${e.message}") }
                     }

@@ -36,6 +36,7 @@ object Prefs {
         _hideStateEvents.value = sp.getBoolean(KEY_HIDE_STATE, true)
         _autoplayGifs.value = sp.getBoolean(KEY_GIFS, true)
         _linkPreviews.value = sp.getBoolean(KEY_PREVIEWS, true)
+        _plainTextRooms.value = sp.getString(KEY_PLAIN_ROOMS, null).orEmpty().split('\n').filter { it.isNotBlank() }.toSet()
         _sendTyping.value = sp.getBoolean(KEY_TYPING, false)
         _publicReceipts.value = sp.getBoolean(KEY_RECEIPTS_OUT, false)
         _reelReactions.value = (sp.getString(KEY_REEL_REACTIONS, null) ?: DEFAULT_REEL_REACTIONS).split('|').filter { it.isNotBlank() }
@@ -97,6 +98,17 @@ object Prefs {
     private val _linkPreviews = MutableStateFlow(true)
     val linkPreviews: StateFlow<Boolean> = _linkPreviews
     fun setLinkPreviews(v: Boolean) { _linkPreviews.value = v; sp.putBoolean(KEY_PREVIEWS, v) }
+
+    private const val KEY_PLAIN_ROOMS = "plain_text_rooms"
+    private val _plainTextRooms = MutableStateFlow<Set<String>>(emptySet())
+    /** Chats where messages are sent exactly as typed (no Markdown formatting). */
+    val plainTextRooms: StateFlow<Set<String>> = _plainTextRooms
+    fun isPlainText(roomId: String) = roomId in _plainTextRooms.value
+    fun setPlainText(roomId: String, plain: Boolean) {
+        val v = if (plain) _plainTextRooms.value + roomId else _plainTextRooms.value - roomId
+        _plainTextRooms.value = v
+        sp.putString(KEY_PLAIN_ROOMS, v.joinToString("\n"))
+    }
 
     /** Whether others (and bridged services) see when you're typing. Off by default. */
     private val _sendTyping = MutableStateFlow(false)
