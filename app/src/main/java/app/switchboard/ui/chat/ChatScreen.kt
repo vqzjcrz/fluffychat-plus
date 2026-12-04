@@ -101,6 +101,10 @@ import app.switchboard.ui.theme.Sbt
 import app.switchboard.ui.theme.SwitchboardTheme
 import app.switchboard.ui.theme.currentColors
 import app.switchboard.ui.theme.withAccent
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -303,6 +307,19 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
             listState.scrollToItem(i)
             highlight = f
             delay(1800); highlight = null
+        }
+    }
+    // Never leave an empty "Viewing older messages" screen: if the view around a message
+    // fails or shows nothing, go back to the latest messages.
+    LaunchedEffect(tl) {
+        if (tl.focus == null) return@LaunchedEffect
+        val ok = withTimeoutOrNull(8_000) {
+            combine(tl.failed, tl.items) { failed, list -> if (failed) false else if (list.any { it is TEvent }) true else null }
+                .filterNotNull().first()
+        }
+        if (ok != true) {
+            focus = null
+            nav.toast("Couldn't load that message")
         }
     }
     LaunchedEffect(focusEventId, items.isNotEmpty()) { if (focusEventId != null && items.isNotEmpty()) jumpTo(focusEventId) }

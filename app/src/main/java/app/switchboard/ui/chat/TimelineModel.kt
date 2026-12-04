@@ -243,6 +243,9 @@ class TimelineState(val room: Room, val focus: String? = null) {
     val items: StateFlow<List<TItem>> = _items
     private val _paginating = MutableStateFlow(false)
     val paginating: StateFlow<Boolean> = _paginating
+    private val _failed = MutableStateFlow(false)
+    /** The timeline couldn't be opened (e.g. the server couldn't find the focused event). */
+    val failed: StateFlow<Boolean> = _failed
     private val _atStart = MutableStateFlow(false)
     val atStart: StateFlow<Boolean> = _atStart
     var timeline: Timeline? = null
@@ -276,6 +279,7 @@ class TimelineState(val room: Room, val focus: String? = null) {
                 onReady(t)
                 if (focus == null && raw.size < 20) paginate()
             } catch (e: Exception) {
+                _failed.value = true
                 Log.e(MatrixManager.TAG, "timeline", e)
             }
         }

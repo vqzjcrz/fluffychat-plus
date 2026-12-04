@@ -43,7 +43,10 @@ class MainActivity : ComponentActivity() {
             return
         }
         intent.getStringExtra(EXTRA_ROOM_ID)?.let { roomId ->
-            nav.openChat(roomId, intent.getStringExtra(EXTRA_EVENT_ID))
+            // A notification is about the newest messages: open the chat at the bottom
+            // instead of hunting for that event (it may not have synced yet, which used to
+            // leave a blank "Viewing older messages" screen).
+            nav.openChat(roomId)
             intent.removeExtra(EXTRA_ROOM_ID)
             return
         }
