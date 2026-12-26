@@ -102,6 +102,7 @@ import app.switchboard.ui.theme.SwitchboardTheme
 import app.switchboard.ui.theme.currentColors
 import app.switchboard.ui.theme.withAccent
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -122,12 +123,12 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ChatScreen(roomId: String, eventId: String?) {
-    androidx.compose.runtime.CompositionLocalProvider(LocalRoomId provides roomId) { ChatScreenContent(roomId, eventId) }
+fun ChatScreen(roomId: String, eventId: String?, openReel: String? = null) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRoomId provides roomId) { ChatScreenContent(roomId, eventId, openReel) }
 }
 
 @Composable
-private fun ChatScreenContent(roomId: String, eventId: String?) {
+private fun ChatScreenContent(roomId: String, eventId: String?, openReel: String?) {
     val nav = LocalNav.current
     val summaries by Sb.matrix.summaries.collectAsState()
     val children by Sb.matrix.spaceChildren.collectAsState()
@@ -152,7 +153,7 @@ private fun ChatScreenContent(roomId: String, eventId: String?) {
     }
     val colors = currentColors().withAccent(spaceForColor?.let { plus.spaceColor(it) }?.let { Color(it) })
     SwitchboardTheme(colors = colors) {
-        if (summary.isInvite) InviteView(roomId) else ChatContent(roomId, room, eventId)
+        if (summary.isInvite) InviteView(roomId) else ChatContent(roomId, room, eventId, openReel)
     }
 }
 
@@ -189,7 +190,7 @@ private fun InviteView(roomId: String) {
 }
 
 @Composable
-private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room, focusEventId: String?) {
+private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room, focusEventId: String?, openReel: String? = null) {
     val c = Sbt.c
     val nav = LocalNav.current
     val ui = LocalRoomUi.current
@@ -330,6 +331,15 @@ private fun ChatContent(roomId: String, room: org.matrix.rustcomponents.sdk.Room
     var sourceFor by remember { mutableStateOf<String?>(null) }
     var deleteFor by remember { mutableStateOf<TEvent?>(null) }
     var viewerKey by remember { mutableStateOf<String?>(null) }
+    // From a reel notification: open that reel full-screen once it's in the timeline.
+    LaunchedEffect(tl, openReel) {
+        if (openReel == null || tl.focus != null) return@LaunchedEffect
+        val key = withTimeoutOrNull(8_000) {
+            tl.items.map { list -> list.firstOrNull { (it as? TEvent)?.eventId == openReel && (it as TEvent).body is Body.Reel }?.key }
+                .filterNotNull().first()
+        }
+        if (key != null) viewerKey = key
+    }
     var chatMenu by remember { mutableStateOf(false) }
     var sendLater by remember { mutableStateOf(false) }
     var customLater by remember { mutableStateOf(false) }

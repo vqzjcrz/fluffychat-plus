@@ -99,8 +99,6 @@ data class TEvent(
     }
 }
 
-private val reelUrl = Regex("instagram\\.com/(?:[^/?#]+/)?(reels?|p)/", RegexOption.IGNORE_CASE)
-private val hubHeader = Regex("^\\x{1F39E}\\x{FE0F}?\\s*")
 private val emojiOnly = Regex("^[\\p{So}\\p{Sk}\\p{Cs}\\x{200D}\\x{FE0F}\\x{20E3}\\s]{1,24}$")
 
 object TimelineMapper {
@@ -201,25 +199,9 @@ object TimelineMapper {
             val o = JSONObject(json)
             o.optJSONObject("content")?.let { c -> c.optJSONObject("m.new_content") ?: c } ?: return null
         } catch (_: Exception) { return null }
-        val url = content.optString("external_url")
-        if (url.isEmpty() || !reelUrl.containsMatchIn(url)) return null
-        val body = content.optString("body")
-        val filename = content.optString("filename").ifEmpty { null }
-        val hasCaption = body.isNotEmpty() && filename != null && filename != body
-        var lines = if (hasCaption) body.split('\n') else emptyList()
-        var author = senderName
-        var origin: String? = null
-        if (lines.isNotEmpty() && hubHeader.containsMatchIn(lines.first())) {
-            val header = lines.first().replace(hubHeader, "").trim()
-            val sep = header.lastIndexOf(" · ")
-            if (sep > 0) { author = header.substring(0, sep); origin = header.substring(sep + 3) } else author = header
-            lines = lines.drop(1)
-        }
-        // Lines starting with 💬 are the message the person sent along with the reel.
-        val note = lines.filter { it.startsWith("\uD83D\uDCAC") }.joinToString("\n") { it.removePrefix("\uD83D\uDCAC").trim() }
-        val caption = lines.filter { it.trim() != url && !it.startsWith("\uD83D\uDCAC") }.joinToString("\n").trim()
+        val r = app.switchboard.core.ReelParse.fromContent(content) ?: return null
         val i = t.content.info
-        return Body.Reel(t.content.source, i?.thumbnailSource, url, author, origin?.takeIf { it != "DM" }, caption, i?.mimetype, t.content.filename, note)
+        return Body.Reel(t.content.source, i?.thumbnailSource, r.url, r.author ?: senderName, r.origin, r.caption, i?.mimetype, t.content.filename, r.note)
     }
 
     private fun stateText(s: OtherState, who: String): Body? = when (s) {

@@ -152,9 +152,14 @@ object Previews {
         else -> ""
     }
 
+    /** A video's preview: a hub reel reads "Joshua M: …" instead of its raw caption and links. */
+    fun videoText(caption: String?): String =
+        app.switchboard.core.ReelParse.fromCaption(caption)?.preview()
+            ?: caption?.takeIf { it.isNotBlank() } ?: "Video"
+
     fun message(m: MessageContent): String = when (val t = m.msgType) {
         is MessageType.Image -> t.content.caption?.takeIf { it.isNotBlank() } ?: "Photo"
-        is MessageType.Video -> t.content.caption?.takeIf { it.isNotBlank() } ?: "Video"
+        is MessageType.Video -> videoText(t.content.caption)
         is MessageType.Audio -> if (t.content.voice != null) "Voice message" else "Audio"
         is MessageType.File -> "File: ${t.content.filename}"
         is MessageType.Location -> "Location"
@@ -185,7 +190,7 @@ object Previews {
     fun notificationBody(c: MessageLikeEventContent): String? = when (c) {
         is MessageLikeEventContent.RoomMessage -> when (val t = c.messageType) {
             is MessageType.Image -> t.content.caption?.takeIf { it.isNotBlank() } ?: "Photo"
-            is MessageType.Video -> t.content.caption?.takeIf { it.isNotBlank() } ?: "Video"
+            is MessageType.Video -> videoText(t.content.caption)
             is MessageType.Audio -> if (t.content.voice != null) "Voice message" else "Audio"
             is MessageType.File -> "File: ${t.content.filename}"
             is MessageType.Location -> "Location"

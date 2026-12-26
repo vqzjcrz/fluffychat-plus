@@ -42,10 +42,15 @@ object Notifier {
     const val CH_MESSAGES = "messages"
     const val CH_QUIET = "messages_quiet"
     const val CH_INVITES = "invites"
+    const val CH_REELS = "reels"
     private const val GROUP = "switchboard_messages"
     const val KEY_REPLY = "reply_text"
     const val ACTION_REPLY = "app.switchboard.REPLY"
     const val ACTION_READ = "app.switchboard.MARK_READ"
+    const val ACTION_REACT = "app.switchboard.REACT"
+    const val EXTRA_EMOJI = "emoji"
+    /** Reel notifications buzz once per burst; a new burst starts after this long. */
+    private const val REEL_BURST_MS = 3 * 60_000L
 
     /** The chat on screen right now; its messages don't notify. */
     @Volatile var activeRoom: String? = null
@@ -55,6 +60,9 @@ object Notifier {
     private data class Line(val sender: String, val senderId: String, val text: String, val ts: Long, val icon: IconCompat?)
     private const val PIC = 128
     private val history = HashMap<String, MutableList<Line>>()
+    /** Reels waiting in each room's notification, and when it last buzzed for one. */
+    private val reelCount = HashMap<String, Int>()
+    private val reelAlertAt = HashMap<String, Long>()
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -65,6 +73,9 @@ object Notifier {
             description = "Messages your push rules mark as silent"
         })
         nm.createNotificationChannel(NotificationChannel(CH_INVITES, "Invites", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_REELS, "Reels", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Reels friends send you. Plays a sound but doesn't pop up; change or silence it here."
+        })
     }
 
     private fun canPost(context: Context) =
@@ -99,6 +110,8 @@ object Notifier {
             }
             is NotificationEvent.Timeline -> {
                 val content = ev.event.content()
+                val reel = runCatching { app.switchboard.core.ReelParse.fromRaw(item.rawEvent) }.getOrNull()
+                if (reel != null) { showReel(context, item, roomId, roomName, eventId, reel, ev.event.timestamp().toLong()); return }
                 val text = (content as? TimelineEventContent.MessageLike)?.content?.let { Previews.notificationBody(it) }
                     ?: run { PushLog.note("$roomId $eventId: not a message (${content.javaClass.simpleName})"); return }
                 val senderId = ev.event.senderId()
@@ -174,6 +187,96 @@ object Notifier {
         }
     }
 
+    /**
+     * A reel from the reels hub: shown as the friend who sent it, with what they wrote (or the
+     * caption) instead of the raw caption and links. Reels go to their own channel, buzz once
+     * per burst and stack into one notification ("3 reels from Joshua M, Sam").
+     */
+    private suspend fun showReel(
+        context: Context, item: NotificationItem, roomId: String, roomName: String, eventId: String,
+        reel: app.switchboard.core.ReelInfo, ts: Long,
+    ) {
+        // If the last reel notification was swiped away, start a fresh stack.
+        val showing = runCatching {
+            context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == roomId.hashCode() }
+        }.getOrDefault(true)
+        if (!showing) synchronized(history) { history.remove(roomId); reelCount.remove(roomId) }
+        val author = reel.author ?: item.senderInfo.displayName ?: "Someone"
+        val authorKey = "reel:$author"
+        val icon = IconCompat.createWithBitmap(letter(author, authorKey))
+        val chatPic = withTimeoutOrNull(3000) { picture(roomAvatarUrl(roomId, item), roomName, roomId) } ?: letter(roomName, roomId)
+        val shortcut = publishShortcut(context, roomId, roomName, IconCompat.createWithBitmap(chatPic), null)
+        val now = System.currentTimeMillis()
+        val (lines, count, alert) = synchronized(history) {
+            val list = history.getOrPut(roomId) { mutableListOf() }
+            list += Line(author, authorKey, reel.line(), ts, icon)
+            while (list.size > 6) list.removeAt(0)
+            val n = (reelCount[roomId] ?: 0) + 1
+            reelCount[roomId] = n
+            val last = reelAlertAt[roomId] ?: 0L
+            val alert = now - last > REEL_BURST_MS
+            if (alert) reelAlertAt[roomId] = now
+            Triple(list.toList(), n, alert)
+        }
+        val names = lines.map { it.sender }.distinct().reversed()
+        val who = names.take(2).joinToString(", ") + if (names.size > 2) " +${names.size - 2}" else ""
+        val title = if (count > 1) "$count reels from $who" else roomName
+        val me = Person.Builder().setName("You").setKey(Sb.matrix.userId ?: "me").build()
+        val style = NotificationCompat.MessagingStyle(me).setGroupConversation(true).setConversationTitle(title)
+        lines.forEach { l -> style.addMessage(l.text, l.ts, Person.Builder().setName(l.sender).setKey(l.senderId).setIcon(l.icon).build()) }
+
+        // Tapping opens this reel full-screen.
+        val open = PendingIntent.getActivity(
+            context, roomId.hashCode(),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_ROOM_ID, roomId)
+                .putExtra(MainActivity.EXTRA_OPEN_REEL, eventId)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val emoji = app.switchboard.core.Prefs.doubleTapReaction.value.ifBlank { "\u2764\uFE0F" }
+        val react = NotificationCompat.Action.Builder(
+            R.drawable.ic_notification, emoji,
+            PendingIntent.getBroadcast(
+                context, roomId.hashCode() + 3,
+                Intent(context, NotificationActionReceiver::class.java).setAction(ACTION_REACT)
+                    .putExtra(MainActivity.EXTRA_ROOM_ID, roomId).putExtra(MainActivity.EXTRA_EVENT_ID, eventId).putExtra(EXTRA_EMOJI, emoji),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        ).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_THUMBS_UP).setShowsUserInterface(false).build()
+        // Replies are sent as a reply to the reel, so the hub knows which Instagram chat they go to.
+        val reply = NotificationCompat.Action.Builder(
+            R.drawable.ic_notification, "Reply to ${author.substringBefore(' ').ifBlank { author }}",
+            PendingIntent.getBroadcast(
+                context, roomId.hashCode() + 1,
+                Intent(context, NotificationActionReceiver::class.java).setAction(ACTION_REPLY)
+                    .putExtra(MainActivity.EXTRA_ROOM_ID, roomId).putExtra(MainActivity.EXTRA_EVENT_ID, eventId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            ),
+        ).addRemoteInput(RemoteInput.Builder(KEY_REPLY).setLabel("Reply to $author").build())
+            .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setAllowGeneratedReplies(false).build()
+
+        val n = NotificationCompat.Builder(context, CH_REELS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setStyle(style)
+            .apply {
+                if (shortcut) setShortcutId(roomId).setLocusId(LocusIdCompat(roomId))
+                if (android.os.Build.VERSION.SDK_INT < 30 || !shortcut) setLargeIcon(chatPic)
+            }
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+            .setGroup(GROUP)
+            .setOnlyAlertOnce(!alert)
+            .addAction(react)
+            .addAction(reply)
+            .setWhen(ts)
+            .build()
+        // A new burst re-posts the notification so it buzzes again; within a burst it updates quietly.
+        if (alert) NotificationManagerCompat.from(context).cancel(roomId.hashCode())
+        NotificationManagerCompat.from(context).notify(roomId.hashCode(), n)
+        PushLog.note("$roomId $eventId: reel from $author (${if (alert) "alerted" else "quiet update"}, $count waiting)")
+    }
+
     /** A chat's picture: its own, else its space's (like a Discord server icon). */
     private fun roomAvatarUrl(roomId: String, item: NotificationItem): String? =
         item.roomInfo.avatarUrl ?: Sb.matrix.summary(roomId)?.avatarUrl
@@ -235,12 +338,12 @@ object Notifier {
     }
 
     fun cancel(context: Context, roomId: String) {
-        synchronized(history) { history.remove(roomId) }
+        synchronized(history) { history.remove(roomId); reelCount.remove(roomId) }
         NotificationManagerCompat.from(context).cancel(roomId.hashCode())
     }
 
     fun cancelAll(context: Context) {
-        synchronized(history) { history.clear() }
+        synchronized(history) { history.clear(); reelCount.clear() }
         NotificationManagerCompat.from(context).cancelAll()
     }
 
@@ -266,9 +369,22 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (!text.isNullOrEmpty()) {
                             val t = room.timeline()
                             app.switchboard.core.Receipts.beforeSending(t)
-                            t.send(Sending.compose(roomId, text, emptyList()))
+                            val content = Sending.compose(roomId, text, emptyList())
+                            val replyTo = intent.getStringExtra(MainActivity.EXTRA_EVENT_ID)
+                            if (replyTo != null) t.sendReply(content, replyTo) else t.send(content)
                             Notifier.addOwnReply(context, roomId, text)
                         }
+                    }
+                    Notifier.ACTION_REACT -> {
+                        val eventId = intent.getStringExtra(MainActivity.EXTRA_EVENT_ID) ?: return@launch
+                        val emoji = intent.getStringExtra(Notifier.EXTRA_EMOJI) ?: return@launch
+                        // Sent straight to the room, so it works even if the reel isn't loaded yet.
+                        val reaction = org.json.JSONObject().put(
+                            "m.relates_to",
+                            org.json.JSONObject().put("rel_type", "m.annotation").put("event_id", eventId).put("key", emoji),
+                        )
+                        room.sendRaw("m.reaction", reaction.toString())
+                        Notifier.cancel(context, roomId)
                     }
                     Notifier.ACTION_READ -> {
                         runCatching { room.markAsRead(app.switchboard.core.Receipts.readType) }

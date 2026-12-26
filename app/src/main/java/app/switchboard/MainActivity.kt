@@ -45,9 +45,11 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_ROOM_ID)?.let { roomId ->
             // A notification is about the newest messages: open the chat at the bottom
             // instead of hunting for that event (it may not have synced yet, which used to
-            // leave a blank "Viewing older messages" screen).
-            nav.openChat(roomId)
+            // leave a blank "Viewing older messages" screen). A reel notification also opens
+            // that reel full-screen once it shows up.
+            nav.openChat(roomId, openReel = intent.getStringExtra(EXTRA_OPEN_REEL))
             intent.removeExtra(EXTRA_ROOM_ID)
+            intent.removeExtra(EXTRA_OPEN_REEL)
             return
         }
         if (intent.action == Intent.ACTION_VIEW && data != null && (data.host == "matrix.to" || data.scheme == "matrix")) {
@@ -76,5 +78,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROOM_ID = "room_id"
         const val EXTRA_EVENT_ID = "event_id"
+        const val EXTRA_OPEN_REEL = "open_reel"
     }
 }

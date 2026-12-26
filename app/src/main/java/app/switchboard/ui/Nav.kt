@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 
 sealed interface Screen {
     data object Home : Screen
-    data class Chat(val roomId: String, val eventId: String? = null) : Screen
+    data class Chat(val roomId: String, val eventId: String? = null, val openReel: String? = null) : Screen
     data class RoomDetails(val roomId: String) : Screen
     data class Members(val roomId: String) : Screen
     data class SpaceMedia(val spaceId: String) : Screen
@@ -48,9 +48,9 @@ class Nav {
     }
 
     /** Opens a chat, replacing another open chat instead of stacking them. */
-    fun openChat(roomId: String, eventId: String? = null) {
+    fun openChat(roomId: String, eventId: String? = null, openReel: String? = null) {
         while (stack.size > 1 && stack.last() !is Screen.Home) stack.removeAt(stack.size - 1)
-        stack.add(Screen.Chat(roomId, eventId))
+        stack.add(Screen.Chat(roomId, eventId, openReel))
     }
 
     fun pop(): Boolean {

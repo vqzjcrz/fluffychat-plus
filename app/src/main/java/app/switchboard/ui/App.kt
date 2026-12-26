@@ -106,7 +106,7 @@ fun VerifyPrompt(nav: Nav) {
 fun ScreenContent(s: Screen) {
     when (s) {
         Screen.Home -> {}
-        is Screen.Chat -> ChatScreen(s.roomId, s.eventId)
+        is Screen.Chat -> ChatScreen(s.roomId, s.eventId, s.openReel)
         is Screen.RoomDetails -> RoomDetailsScreen(s.roomId)
         is Screen.Members -> MembersScreen(s.roomId)
         is Screen.SpaceMedia -> SpaceMediaScreen(s.spaceId)
